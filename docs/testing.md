@@ -1,5 +1,49 @@
 # Free testing and quality standards
 
+## M1 multi-grid navigation and drawer regression (2026-11-28)
+
+From the workspace plugins directory:
+
+```sh
+node --check ajax-filter-posts/assets/js/frontend-v2.js
+node --check ajax-filter-posts/scripts/verify-multigrid-url-history.js
+node --check ajax-filter-posts/scripts/verify-meta-facets.js
+php -l ajax-filter-posts/inc/Engine/Grid_Renderer.php
+node ajax-filter-posts/scripts/verify-multigrid-url-history.js
+node ajax-filter-posts/scripts/verify-meta-facets.js
+node ajax-filter-posts/scripts/verify-starter-blueprints.js
+php gridmaster-pro/tests/test_meta_facets.php
+```
+
+Results: **12 M1 cases**, **eight M4 frontend cases**, **24 companion M4 PHP cases** and **all four blueprints** passed. Parser and whitespace checks passed. The M4 suite retains all previous assertions with its URL expectations updated for namespaced writes and its browser stub updated for pushState.
+
+The new dependency-free Node script exercises production instance initialization, filter/pagination handlers, the shared popstate listener, control/chip synchronization and abortable JSON requests against mocked browser boundaries. Coverage includes distinct/repeated IDs, copied and replaced wrappers, unrelated/repeated query parameters and fragments, complete legacy hydration, own-state precedence/empty-state markers, history deduplication, Back/Forward without re-pushing, cleared state, stale requests, four pending debounce types, previews, disconnected grids, Load More, native radio isolation, drawer dismissal paths, radio/positive-tabindex focus boundaries and translated/fallback announcements. An additional one-off PHP harness passed five checks of production namespace extraction and distinct/repeated initial-render queries using the existing M4 WordPress stubs.
+
+These checks do not boot WordPress or run a real browser. Verify a live two-grid page and repeated saved ID with Free alone and with Pro: refresh/bookmark namespaced and legacy links; Back/Forward through search/taxonomy/meta/page/reset actions; drawer Tab/Shift+Tab/Escape/Close/backdrop across responsive breakpoints; and translated announcements with a screen reader. Live animation/layout, assistive technology, failure recovery and plugin lifecycle combinations are not certified by the offline harness. See [M1 requirements and limits](prd/0004-independent-grid-navigation.md).
+
+## M4 custom-field runtime regression (2026-11-28)
+
+From the workspace plugins directory:
+
+```sh
+php gridmaster-pro/tests/test_meta_facets.php
+node ajax-filter-posts/scripts/verify-meta-facets.js
+node ajax-filter-posts/scripts/verify-starter-blueprints.js
+```
+
+Results: **24 PHP cases passed**, **8 frontend cases passed**; all four starter blueprints passed their Free/paired registry checks. Changed PHP/JS parser checks and both repositories' whitespace checks passed. Companion query/recount regressions also passed (13 and 29 cases).
+
+The standalone PHP regression exercises the production REST extractor, URL parser, renderers, query hook and repository save/get with mocked WordPress/database boundaries. The frontend script exercises production event handlers, state, chips, reset, URL round trips and JSON request construction with a minimal mocked DOM and mocked fetch/timers. It covers checkbox arrays including single/zero values, comma-containing values, labels, partial chip removal, select/radio scalars, concurrent text edits, pending-debounce reset and initial selections. Neither suite boots WordPress or runs MySQL. Chromium launch was attempted but denied by the macOS sandbox (`MachPortRendezvousServer` permission denial); live browser behavior, keyboard/accessibility interaction, Builder editing/save/reload and multi-grid live-site behavior remain manual checks.
+
+
+## Starter blueprint registry verification — Q1
+
+Run `node scripts/verify-starter-blueprints.js` from Free with the sibling Pro checkout available (or pass its directory as the first argument). Requires Node and PHP CLI plus WordPress core block metadata at the usual installation path; `WP_BLOCKS_DIR` can specify another `wp-includes/blocks` directory. The [verifier](../scripts/verify-starter-blueprints.js) evaluates the production blueprint definitions and editor registrations. Its [PHP helper](../tests/starter-blueprints/registries.php) executes the real block/facet registration methods with offline WordPress stubs; it never fires initialization hooks that connect to a database or license service.
+
+All four blueprints passed: 25 block instances including Cards/nested blocks and 12 facets. Free blueprints are checked both alone and with Pro; the WooCommerce blueprint is checked with Pro. Checks cover block names, supplied attribute keys/types, facet types/properties, tab styles, core layout property names and `requiresPro` accuracy. One-off mutation checks also rejected the original definitions and ten regressions covering aliases, unsupported attributes/properties/styles and incorrect Pro flags.
+
+`node --check admin/assets/builder.js`, `node --check scripts/verify-starter-blueprints.js`, `php -l tests/starter-blueprints/registries.php` and `git diff --check` passed. Free enqueues `builder.js` directly and has no asset build script; Pro's package scripts create ZIP archives rather than compiling this asset. These are offline registry/schema checks; browser apply/save/preview flows and live WooCommerce filtering were not exercised.
+
 ## Builder follow-up verification — 2026-11-05
 
 Drag smoothness follow-up against Free `1324fd1` plus working-tree changes and Pro `4820a0a`: insertion-point feedback now renders separately from the canvas, the hint reserves a constant second line, and native guide entrance animations are suppressed only during a block drag. The admin page is held at its current visual position during the drag, then its original scroll position is restored. Chrome checks at 1280×800 measured constant canvas coordinates and guide opacity `1` throughout sibling reordering; starting with the page scrolled 30px preserved the canvas coordinates and restored that scroll afterward. A Title moved into an empty Group and Undo restored its parent. At 1280×600 Gutenberg still identified the canvas as its scroll container; an instrumented 30px canvas scroll succeeded while the page was held stationary. This checks scroll availability, not sustained edge autoscrolling. At 1024×768, Focus Mode with reduced motion also kept canvas coordinates constant. Dropping outside the canvas cleared the page lock, temporary properties and target highlight. No browser warnings/errors appeared; `node --check admin/assets/builder.js` and `git diff --check` passed. All browser test edits were discarded. This editor-only follow-up did not rerun PHP suites or Free-only browser checks; touch dragging, Safari and Windows scrollbars remain unverified.

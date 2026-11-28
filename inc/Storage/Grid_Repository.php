@@ -41,6 +41,7 @@ class Grid_Repository {
 				'tax_query'      => array(),
 				'author'         => '',
 				'search'         => '',
+				'search_by_sku'  => false,
 				'hide_empty'     => true,
 			),
 			'facets'     => array(),
@@ -191,6 +192,10 @@ class Grid_Repository {
 		}
 		if ( ! is_array( $config ) ) {
 			$config = self::default_config();
+		}
+		// Persist the toggle as a boolean, with omitted values defaulting to off.
+		if ( isset( $config['query'] ) && is_array( $config['query'] ) ) {
+			$config['query']['search_by_sku'] = ! empty( $config['query']['search_by_sku'] );
 		}
 		$config_json    = wp_json_encode( $config );
 

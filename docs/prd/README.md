@@ -12,6 +12,8 @@ Suggested lifecycle: Draft → Approved (maintainer decision) → Implemented �
 - [0002 — Gutenberg saved-grid builder](0002-gutenberg-grid-builder-v2.md): Draft; initial Free + Pro redesign architecture/requirements for review, no feature implementation.
 - [0003 — Page builder integrations](0003-page-builder-integrations.md): Implemented; Gutenberg live preview, Elementor, Beaver, Bricks, WPBakery, and Classic Widget addons with strict conditional loading.
 
+- [0004 — Independent grid navigation and accessible filter drawers](0004-independent-grid-navigation.md): M1 implemented; offline acceptance verified, live browser checks outstanding.
+
 ## Template
 
 ```markdown

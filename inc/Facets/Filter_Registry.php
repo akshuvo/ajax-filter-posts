@@ -45,9 +45,10 @@ class Filter_Registry {
 	 * @param array $runtime_params Runtime parameters.
 	 * @param bool  $is_preview     True if preview rendering.
 	 * @param array $layout         Optional layout settings (for drawer/sidebar controls).
+	 * @param array $grid_config    Optional full grid configuration for scoped facet data.
 	 * @return string HTML.
 	 */
-	public static function render_facets( $facets, $grid_id, $runtime_params = array(), $is_preview = false, $layout = array() ) {
+	public static function render_facets( $facets, $grid_id, $runtime_params = array(), $is_preview = false, $layout = array(), $grid_config = array() ) {
 		self::ensure_defaults();
 
 		if ( empty( $facets ) || ! is_array( $facets ) ) {
@@ -72,6 +73,8 @@ class Filter_Registry {
 				$type = isset( $facet['type'] ) ? sanitize_key( $facet['type'] ) : 'taxonomy-tabs';
 				if ( isset( self::$handlers[ $type ] ) && class_exists( self::$handlers[ $type ] ) ) {
 					$handler = self::$handlers[ $type ];
+					// Supply render context without changing the handler interface. Never persist it.
+					$facet['grid_config'] = $grid_config;
 					echo $handler::render( $facet, $grid_id, $runtime_params, $is_preview ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 				}
 			}

@@ -721,7 +721,13 @@ class Grids_Controller extends \WP_REST_Controller {
 		if ( is_array( $raw_meta ) ) {
 			foreach ( $raw_meta as $mk => $mv ) {
 				$clean_mk = sanitize_key( $mk );
-				if ( '' !== $clean_mk && is_scalar( $mv ) ) {
+				if ( '' !== $clean_mk && is_array( $mv ) ) {
+					$values = array_map( 'sanitize_text_field', array_map( 'strval', array_filter( $mv, 'is_scalar' ) ) );
+					$values = array_values( array_unique( array_filter( $values, 'strlen' ) ) );
+					if ( $values ) {
+						$meta[ $clean_mk ] = $values;
+					}
+				} elseif ( '' !== $clean_mk && is_scalar( $mv ) ) {
 					$meta[ $clean_mk ] = sanitize_text_field( (string) $mv );
 				}
 			}

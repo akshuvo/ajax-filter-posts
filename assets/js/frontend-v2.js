@@ -7,8 +7,27 @@
 ( function () {
 	'use strict';
 
-	// Map of grid ID -> GridInstance controller
+	// Map of wrapper element -> GridInstance controller
 	const activeGrids = new Map();
+	const namespaceOwners = new Map();
+	const namespacedParam = /^gm_g\d+_\d+_/;
+
+	const defaultState = () => ( {
+		page: 1, facets: {}, search: '', orderby: '', min_price: '', max_price: '',
+		min_rating: 0, on_sale: false, in_stock: false, featured: false,
+		meta: {}, meta_ranges: {}, date_from: '', date_to: '',
+	} );
+	// Query parameter order does not change the meaning of a filter map.
+	const stateSignature = ( state ) => JSON.stringify( state, ( key, value ) => value && ! Array.isArray( value ) && typeof value === 'object'
+		? Object.fromEntries( Object.keys( value ).sort().map( ( name ) => [ name, value[ name ] ] ) ) : value );
+
+	// One listener for the page; restoration never writes history.
+	window.addEventListener( 'popstate', () => {
+		activeGrids.forEach( ( grid, element ) => {
+			if ( ! element.isConnected || grid.isPreviewMode() ) return;
+			grid.restoreFromUrl();
+		} );
+	} );
 
 	class GridInstance {
 		constructor( element ) {
@@ -18,22 +37,8 @@
 			this.filtersWrap = element.querySelector( '.gm-filters-wrap' );
 			this.paginationWrap = element.querySelector( '.gm-pagination' );
 
-			this.state = {
-				page: 1,
-				facets: {},
-				search: '',
-				orderby: '',
-				min_price: '',
-				max_price: '',
-				min_rating: 0,
-				on_sale: false,
-				in_stock: false,
-				featured: false,
-				meta: {},
-				meta_ranges: {},
-				date_from: '',
-				date_to: '',
-			};
+			this.assignUrlNamespace();
+			this.state = defaultState();
 
 			this.activeAbortController = null;
 			this.isLoading = false;
@@ -42,6 +47,7 @@
 			this.metaTimeout = null;
 			this.metaRangeTimeout = null;
 
+			this.collectInitialMetaState();
 			this.initFilters();
 			this.initFilterDrawer();
 			this.initPagination();
@@ -50,7 +56,8 @@
 			this.initVerticalReels();
 			this.initMasonry();
 
-			const hadUrlParams = this.hydrateFromUrl();
+			const hadUrlParams = this.hydrateFromUrl( false );
+			this.requestedStateSignature = stateSignature( this.state );
 			if ( hadUrlParams && this.container.getAttribute( 'data-url-hydrated' ) !== '1' && ! this.isPreviewMode() ) {
 				this.fetchResults( false );
 			}
@@ -505,27 +512,36 @@
 				this.fetchResults( false );
 			} );
 
-			// 12. Pro Custom Meta Field Inputs (.gm-meta-input)
-			this.filtersWrap.addEventListener( 'input', ( e ) => {
-				const metaInput = e.target.closest( '.gm-meta-input' );
-				if ( ! metaInput ) return;
-
+			// 12. Custom fields: text is debounced; choices submit immediately.
+			const updateMeta = ( metaInput, debounce ) => {
 				const metaKey = metaInput.getAttribute( 'data-meta-key' ) || metaInput.closest( '[data-meta-key]' )?.getAttribute( 'data-meta-key' );
 				if ( ! metaKey ) return;
-
+				const val = metaInput.type === 'checkbox'
+					? Array.from( metaInput.closest( '.gm-facet-meta' ).querySelectorAll( '.gm-meta-checkbox:checked' ), ( input ) => input.value )
+					: metaInput.type === 'text' ? metaInput.value.trim() : metaInput.value;
+				if ( Array.isArray( val ) ? val.length > 0 : val !== '' ) {
+					this.state.meta[ metaKey ] = val;
+				} else {
+					delete this.state.meta[ metaKey ];
+				}
+				this.syncMetaControls( metaKey );
 				clearTimeout( this.metaTimeout );
-				this.metaTimeout = setTimeout( () => {
-					const val = metaInput.value.trim();
-					if ( val ) {
-						this.state.meta[ metaKey ] = val;
-					} else {
-						delete this.state.meta[ metaKey ];
-					}
+				const submit = () => {
 					this.state.page = 1;
 					this.syncUrl();
 					this.updateActiveFiltersBar();
 					this.fetchResults( false );
-				}, 300 );
+				};
+				if ( debounce ) this.metaTimeout = setTimeout( submit, 300 );
+				else submit();
+			};
+			this.filtersWrap.addEventListener( 'input', ( e ) => {
+				const input = e.target.closest( 'input.gm-meta-input[type="text"]' );
+				if ( input ) updateMeta( input, true );
+			} );
+			this.filtersWrap.addEventListener( 'change', ( e ) => {
+				const input = e.target.closest( '.gm-meta-select, .gm-meta-checkbox, .gm-meta-radio' );
+				if ( input ) updateMeta( input, false );
 			} );
 
 			// 13. Active Filter Chips Removal & Clear All (.gm-facet-active-filters)
@@ -602,10 +618,12 @@
 						this.state.date_to = '';
 						this.filtersWrap.querySelectorAll( '.gm-date-from, .gm-date-to' ).forEach( ( d ) => ( d.value = '' ) );
 					} else if ( chipType === 'meta' && chipKey ) {
-						delete this.state.meta[ chipKey ];
-						this.filtersWrap
-							.querySelectorAll( `.gm-meta-input[data-meta-key="${chipKey}"], .gm-facet-meta[data-meta-key="${chipKey}"] .gm-meta-input` )
-							.forEach( ( m ) => ( m.value = '' ) );
+						clearTimeout( this.metaTimeout );
+						const current = this.state.meta[ chipKey ];
+						const remaining = Array.isArray( current ) ? current.filter( ( value ) => value !== chipVal ) : [];
+						if ( remaining.length ) this.state.meta[ chipKey ] = remaining;
+						else delete this.state.meta[ chipKey ];
+						this.syncMetaControls( chipKey );
 					}
 
 					this.state.page = 1;
@@ -627,57 +645,103 @@
 			this.updateActiveFiltersBar();
 		}
 
+		getMetaControls( metaKey ) {
+			return Array.from( this.filtersWrap?.querySelectorAll( '.gm-meta-input, .gm-meta-checkbox, .gm-meta-radio' ) || [] )
+				.filter( ( input ) => metaKey === undefined || ( input.getAttribute( 'data-meta-key' ) || input.closest( '[data-meta-key]' )?.getAttribute( 'data-meta-key' ) ) === metaKey );
+		}
+
+		collectInitialMetaState() {
+			this.getMetaControls().forEach( ( input ) => {
+				const key = input.getAttribute( 'data-meta-key' ) || input.closest( '[data-meta-key]' )?.getAttribute( 'data-meta-key' );
+				if ( ! key || ! input.value || ( [ 'checkbox', 'radio' ].includes( input.type ) && ! input.checked ) ) return;
+				if ( input.type === 'checkbox' ) {
+					const values = this.state.meta[ key ] || [];
+					this.state.meta[ key ] = Array.from( new Set( [ ...values, input.value ] ) );
+				} else this.state.meta[ key ] = input.value;
+			} );
+		}
+
+		syncMetaControls( metaKey ) {
+			const current = this.state.meta[ metaKey ];
+			const values = Array.isArray( current ) ? current : current === undefined ? [] : [ current ];
+			this.getMetaControls( metaKey ).forEach( ( input ) => {
+				if ( input.type === 'checkbox' || input.type === 'radio' ) {
+					input.checked = values.includes( input.value ) || ( input.type === 'radio' && input.value === '' && ! values.length );
+				} else input.value = values[ 0 ] || '';
+			} );
+		}
+
+		cancelPendingFilters() {
+			[ 'searchTimeout', 'priceTimeout', 'metaTimeout', 'metaRangeTimeout' ].forEach( ( key ) => {
+				clearTimeout( this[ key ] );
+				this[ key ] = null;
+			} );
+		}
+
 		resetAllFilters() {
-			this.state.facets = {};
-			this.state.search = '';
-			this.state.orderby = '';
-			this.state.min_price = '';
-			this.state.max_price = '';
-			this.state.min_rating = 0;
-			this.state.on_sale = false;
-			this.state.in_stock = false;
-			this.state.featured = false;
-			this.state.meta = {};
-			this.state.meta_ranges = {};
-			this.state.date_from = '';
-			this.state.date_to = '';
-			this.state.page = 1;
-
-			if ( this.filtersWrap ) {
-				this.filtersWrap.querySelectorAll( '.gm-filter-btn' ).forEach( ( b ) => {
-					const isAll = parseInt( b.getAttribute( 'data-term-id' ), 10 ) === 0;
-					b.classList.toggle( 'gm-active', isAll );
-					b.setAttribute( 'aria-selected', isAll ? 'true' : 'false' );
-				} );
-				this.filtersWrap.querySelectorAll( '.gm-filter-select' ).forEach( ( s ) => ( s.value = '0' ) );
-				this.filtersWrap.querySelectorAll( '.gm-woo-sort-select' ).forEach( ( s ) => ( s.value = '' ) );
-				this.filtersWrap.querySelectorAll( '.gm-filter-checkbox, .gm-filter-checkbox-pill' ).forEach( ( c ) => {
-					if ( c.tagName === 'INPUT' ) {
-						c.checked = false;
-						c.closest( '.gm-pill-option, label' )?.classList.remove( 'gm-active' );
-					} else {
-						c.classList.remove( 'gm-active' );
-						c.setAttribute( 'aria-pressed', 'false' );
-					}
-				} );
-				this.filtersWrap.querySelectorAll( '.gm-filter-radio' ).forEach( ( r ) => {
-					r.checked = parseInt( r.value, 10 ) === 0;
-				} );
-				this.filtersWrap.querySelectorAll( '.gm-swatch-filter-btn, .gm-rating-filter-btn, .gm-status-toggle-btn' ).forEach( ( b ) => {
-					const isAll = parseInt( b.getAttribute( 'data-term-id' ), 10 ) === 0 && b.classList.contains( 'gm-swatch-filter-btn' );
-					b.classList.toggle( 'gm-active', isAll );
-					b.setAttribute( 'aria-pressed', isAll ? 'true' : 'false' );
-				} );
-				this.resetDualRangeUI( '.gm-facet-price-range', { minSlider: '.gm-price-range-min', maxSlider: '.gm-price-range-max', minInput: '.gm-price-input-min', maxInput: '.gm-price-input-max' } );
-				this.resetDualRangeUI( '.gm-facet-meta-range', { minSlider: '.gm-meta-range-min', maxSlider: '.gm-meta-range-max', minInput: '.gm-meta-input-min', maxInput: '.gm-meta-input-max' } );
-				this.filtersWrap.querySelectorAll( '.gm-filter-search, .gm-date-from, .gm-date-to, .gm-meta-input' ).forEach( ( inp ) => {
-					inp.value = '';
-				} );
-			}
-
+			this.cancelPendingFilters();
+			this.state = defaultState();
+			this.syncFilterControls();
 			this.syncUrl();
-			this.updateActiveFiltersBar();
 			this.fetchResults( false );
+		}
+
+		syncFilterControls() {
+			if ( ! this.filtersWrap ) return;
+			const wrap = this.filtersWrap;
+			const termsFor = ( control ) => {
+				const tax = control.getAttribute( 'data-taxonomy' ) || control.closest( '[data-taxonomy]' )?.getAttribute( 'data-taxonomy' );
+				return this.state.facets[ tax ] || [];
+			};
+			wrap.querySelectorAll( '.gm-filter-btn, .gm-swatch-filter-btn, button.gm-filter-checkbox-pill' ).forEach( ( button ) => {
+				const terms = termsFor( button );
+				const id = parseInt( button.getAttribute( 'data-term-id' ), 10 );
+				const selected = id === 0 ? ! terms.length : terms.includes( id );
+				button.classList.toggle( 'gm-active', selected );
+				button.setAttribute( button.classList.contains( 'gm-filter-btn' ) ? 'aria-selected' : 'aria-pressed', String( selected ) );
+			} );
+			wrap.querySelectorAll( '.gm-filter-select' ).forEach( ( select ) => {
+				const terms = termsFor( select );
+				select.value = String( terms[ 0 ] || 0 );
+				if ( select.multiple ) Array.from( select.options ).forEach( ( option ) => {
+					option.selected = terms.length ? terms.includes( parseInt( option.value, 10 ) ) : option.value === '0';
+				} );
+			} );
+			wrap.querySelectorAll( 'input.gm-filter-checkbox, input.gm-filter-checkbox-pill, .gm-filter-radio' ).forEach( ( input ) => {
+				const terms = termsFor( input );
+				const id = parseInt( input.value, 10 );
+				input.checked = id === 0 ? ! terms.length : terms.includes( id );
+				input.closest( '.gm-pill-option, label' )?.classList.toggle( 'gm-active', input.checked );
+			} );
+			[ [ '.gm-filter-search', 'search' ], [ '.gm-woo-sort-select', 'orderby' ], [ '.gm-date-from', 'date_from' ], [ '.gm-date-to', 'date_to' ] ].forEach( ( [ selector, key ] ) => {
+				wrap.querySelectorAll( selector ).forEach( ( input ) => { input.value = this.state[ key ]; } );
+			} );
+			wrap.querySelectorAll( '.gm-rating-filter-btn, .gm-status-toggle-btn' ).forEach( ( button ) => {
+				const selected = button.classList.contains( 'gm-rating-filter-btn' )
+					? parseInt( button.getAttribute( 'data-rating' ) || button.value, 10 ) === this.state.min_rating
+					: !! this.state[ button.getAttribute( 'data-status' ) || button.getAttribute( 'data-status-key' ) ];
+				button.classList.toggle( 'gm-active', selected );
+				button.setAttribute( 'aria-pressed', String( selected ) );
+			} );
+			this.getMetaControls().forEach( ( input ) => {
+				const key = input.getAttribute( 'data-meta-key' ) || input.closest( '[data-meta-key]' )?.getAttribute( 'data-meta-key' );
+				this.syncMetaControls( key );
+			} );
+			[ [ '.gm-facet-price-range', 'price' ], [ '.gm-facet-meta-range', 'meta' ] ].forEach( ( [ selector, kind ] ) => {
+				wrap.querySelectorAll( selector ).forEach( ( facet ) => {
+					const bounds = kind === 'price' ? { min: this.state.min_price, max: this.state.max_price } : this.state.meta_ranges[ facet.getAttribute( 'data-meta-key' ) ] || {};
+					const absMin = parseFloat( facet.getAttribute( 'data-min' ) ?? '0' );
+					const absMax = parseFloat( facet.getAttribute( 'data-max' ) ?? '500' );
+					const low = bounds.min !== undefined && bounds.min !== '' ? Math.max( absMin, Math.min( absMax, bounds.min ) ) : absMin;
+					const high = bounds.max !== undefined && bounds.max !== '' ? Math.max( low, Math.min( absMax, bounds.max ) ) : absMax;
+					const sels = kind === 'price'
+						? { minSlider: '.gm-price-range-min', maxSlider: '.gm-price-range-max', minInput: '.gm-price-input-min', maxInput: '.gm-price-input-max' }
+						: { minSlider: '.gm-meta-range-min', maxSlider: '.gm-meta-range-max', minInput: '.gm-meta-input-min', maxInput: '.gm-meta-input-max' };
+					this.applyDualRangeVisuals( facet, sels, low, high );
+				} );
+			} );
+			this.updateActiveFiltersBar();
+			this.updateDrawerFilterBadge();
 		}
 
 		applyDualRangeVisuals( facetEl, sels, lowVal, highVal ) {
@@ -787,16 +851,17 @@
 				} );
 			}
 
-			// 6. Meta filter chips
+			// 6. One chip per selected meta value, using configured labels when available.
 			Object.keys( this.state.meta ).forEach( ( metaKey ) => {
-				if ( this.state.meta[ metaKey ] ) {
-					chips.push( {
-						type: 'meta',
-						key: metaKey,
-						val: this.state.meta[ metaKey ],
-						label: `${metaKey}: ${this.state.meta[ metaKey ]}`,
-					} );
-				}
+				const current = this.state.meta[ metaKey ];
+				const values = Array.isArray( current ) ? current : [ current ];
+				const controls = this.getMetaControls( metaKey );
+				values.filter( ( value ) => value !== '' ).forEach( ( value ) => {
+					const choice = controls.find( ( input ) => input.value === value && [ 'checkbox', 'radio' ].includes( input.type ) );
+					const option = controls.flatMap( ( input ) => Array.from( input.options || [] ) ).find( ( item ) => item.value === value );
+					const label = choice?.closest( 'label' )?.textContent.trim() || option?.textContent.trim() || value;
+					chips.push( { type: 'meta', key: metaKey, val: value, label: `${metaKey}: ${label}` } );
+				} );
 			} );
 
 			// 6b. Numeric Meta Range chips
@@ -863,7 +928,9 @@
 				if ( this.state.in_stock ) activeCount++;
 				if ( this.state.featured ) activeCount++;
 				if ( this.state.date_from || this.state.date_to ) activeCount++;
-				activeCount += Object.keys( this.state.meta || {} ).length;
+				Object.values( this.state.meta || {} ).forEach( ( value ) => {
+					activeCount += Array.isArray( value ) ? value.length : 1;
+				} );
 				activeCount += Object.keys( this.state.meta_ranges || {} ).length;
 			}
 			badge.textContent = String( activeCount );
@@ -876,17 +943,40 @@
 			const backdrop = this.container.querySelector( '.gm-filters-drawer-backdrop' );
 			if ( ! toggleBtn || ! this.filtersWrap ) return;
 
+			const focusableElements = () => {
+				const candidates = Array.from( this.filtersWrap.querySelectorAll( 'a[href], button, input, select, textarea, [tabindex]' ) )
+					.filter( ( el ) => ! el.matches( ':disabled' ) && el.tabIndex >= 0 && ! el.closest( '[hidden], [inert]' ) && el.getClientRects().length > 0 && window.getComputedStyle( el ).visibility !== 'hidden' );
+				// Native Tab visits only the checked (or first) radio in a named group.
+				return candidates.filter( ( el ) => {
+					const name = el.getAttribute( 'name' );
+					if ( el.type !== 'radio' || ! name ) return true;
+					const group = candidates.filter( ( input ) => input.type === 'radio' && input.getAttribute( 'name' ) === name && input.form === el.form );
+					return el === ( group.find( ( input ) => input.checked ) || group[ 0 ] );
+				} ).sort( ( a, b ) => ( a.tabIndex || Infinity ) - ( b.tabIndex || Infinity ) );
+			};
+			const originalRole = this.filtersWrap.getAttribute( 'role' ) || 'region';
+			// Repeated saved grids need unique aria-controls targets too.
+			this.filtersWrap.setAttribute( 'id', 'gm-filters-' + this.urlNamespace );
+			this.filtersWrap.setAttribute( 'tabindex', '-1' );
+			toggleBtn.setAttribute( 'aria-controls', this.filtersWrap.getAttribute( 'id' ) );
+
 			const openDrawer = () => {
 				this.filtersWrap.classList.add( 'is-open' );
+				this.filtersWrap.setAttribute( 'role', 'dialog' );
+				this.filtersWrap.setAttribute( 'aria-modal', 'true' );
 				toggleBtn.setAttribute( 'aria-expanded', 'true' );
 				if ( backdrop ) backdrop.hidden = false;
-				( closeBtn || this.filtersWrap ).focus?.();
+				( focusableElements()[ 0 ] || this.filtersWrap ).focus();
 			};
 
 			const closeDrawer = () => {
+				if ( ! this.filtersWrap.classList.contains( 'is-open' ) ) return;
 				this.filtersWrap.classList.remove( 'is-open' );
+				this.filtersWrap.setAttribute( 'role', originalRole );
+				this.filtersWrap.removeAttribute( 'aria-modal' );
 				toggleBtn.setAttribute( 'aria-expanded', 'false' );
 				if ( backdrop ) backdrop.hidden = true;
+				toggleBtn.focus();
 			};
 
 			toggleBtn.addEventListener( 'click', () => {
@@ -901,9 +991,18 @@
 			if ( backdrop ) backdrop.addEventListener( 'click', closeDrawer );
 
 			this.container.addEventListener( 'keydown', ( e ) => {
-				if ( e.key === 'Escape' && this.filtersWrap.classList.contains( 'is-open' ) ) {
+				if ( ! this.filtersWrap.classList.contains( 'is-open' ) ) return;
+				if ( e.key === 'Escape' ) {
+					e.preventDefault();
 					closeDrawer();
-					toggleBtn.focus?.();
+				} else if ( e.key === 'Tab' ) {
+					const focusable = focusableElements();
+					const first = focusable[ 0 ];
+					const last = focusable[ focusable.length - 1 ];
+					if ( ! first || ! focusable.includes( document.activeElement ) || ( e.shiftKey ? document.activeElement === first : document.activeElement === last ) ) {
+						e.preventDefault();
+						( ( e.shiftKey ? last : first ) || this.filtersWrap ).focus();
+					}
 				}
 			} );
 
@@ -1018,6 +1117,7 @@
 					const nextPage = parseInt( loadMoreBtn.getAttribute( 'data-page' ), 10 );
 					if ( nextPage ) {
 						this.state.page = nextPage;
+						this.syncUrl();
 						this.fetchResults( true ); // Append mode
 					}
 				}
@@ -1045,6 +1145,7 @@
 		}
 
 		fetchResults( append = false ) {
+			this.requestedStateSignature = stateSignature( this.state );
 			if ( this.activeAbortController ) {
 				this.activeAbortController.abort();
 			}
@@ -1179,14 +1280,7 @@
 							this.updateFacetCounts( data.facet_counts, data.facet_hide_empty || {} );
 						}
 
-						// Accessibility announcement for screen readers
-						const srStatus = this.container.querySelector( '.gm-sr-status' );
-						if ( srStatus ) {
-							const totalVisible = this.itemsContainer.querySelectorAll( '.gm-grid-item' ).length;
-							srStatus.textContent = totalVisible > 0
-								? `Showing ${totalVisible} ${totalVisible === 1 ? 'item' : 'items'}.`
-								: 'No posts found matching your filters.';
-						}
+						this.announceResults();
 
 						// Dispatch loaded event for Pro blocks and external widgets
 						document.dispatchEvent( new CustomEvent( 'gridmaster_loaded_posts', { detail: { gridId: this.gridId } } ) );
@@ -1245,298 +1339,141 @@
 			}
 		}
 
-		syncUrl() {
-			if ( this.isPreviewMode() ) {
-				return;
+		announceResults() {
+			const status = this.container.querySelector( '.gm-sr-status' );
+			if ( ! status ) return;
+			const count = this.itemsContainer.querySelectorAll( '.gm-grid-item' ).length;
+			const strings = window.gridmasterV2 || {};
+			status.textContent = count > 0
+				? ( count === 1 ? strings.showingItemText || 'Showing %d item.' : strings.showingItemsText || 'Showing %d items.' ).replace( '%d', String( count ) )
+				: strings.noResultsText || 'No posts found matching your filters.';
+		}
+
+		assignUrlNamespace() {
+			const id = String( this.gridId || 0 );
+			let namespace = this.container.getAttribute( 'data-url-namespace' );
+			const isTaken = ( name ) => namespaceOwners.get( name )?.isConnected;
+			if ( ! namespace || ! new RegExp( '^g' + id + '_[1-9]\\d*$' ).test( namespace ) || isTaken( namespace ) ) {
+				let occurrence = 0;
+				do { namespace = 'g' + id + '_' + ++occurrence; } while ( isTaken( namespace ) );
 			}
+			namespaceOwners.set( namespace, this.container );
+			this.urlNamespace = namespace;
+			this.container.setAttribute( 'data-url-namespace', namespace );
+			// Native radios also group across wrappers when the saved grid ID repeats.
+			this.filtersWrap?.querySelectorAll( '.gm-filter-radio' ).forEach( ( radio ) => {
+				const name = radio.getAttribute( 'name' ) || 'gm-radio-' + radio.getAttribute( 'data-taxonomy' );
+				radio.setAttribute( 'name', name + '--' + namespace );
+			} );
+		}
+
+		syncUrl() {
+			if ( this.isPreviewMode() || this.restoringUrl ) return;
 			try {
 				const url = new URL( window.location.href );
-				const prevUrlStr = url.toString();
-
-				const setOrDelete = ( key, val ) => {
-					if ( val !== undefined && val !== null && val !== '' ) {
-						url.searchParams.set( key, String( val ) );
-					} else {
-						url.searchParams.delete( key );
-					}
+				const prefix = 'gm_' + this.urlNamespace + '_';
+				const params = new URLSearchParams();
+				// An explicit empty state must override any preserved legacy gm_* params.
+				params.set( prefix + 'state', '1' );
+				const set = ( key, value ) => {
+					if ( value !== undefined && value !== null && value !== '' ) params.set( prefix + key, String( value ) );
 				};
-
-				setOrDelete( 'gm_q', this.state.search );
-				setOrDelete( 'gm_paged', this.state.page > 1 ? this.state.page : '' );
-				setOrDelete( 'gm_sort', this.state.orderby );
-				setOrDelete( 'gm_min_price', this.state.min_price !== '' ? this.state.min_price : '' );
-				setOrDelete( 'gm_max_price', this.state.max_price !== '' ? this.state.max_price : '' );
-				setOrDelete( 'gm_rating', this.state.min_rating > 0 ? this.state.min_rating : '' );
-				setOrDelete( 'gm_sale', this.state.on_sale ? '1' : '' );
-				setOrDelete( 'gm_stock', this.state.in_stock ? '1' : '' );
-				setOrDelete( 'gm_featured', this.state.featured ? '1' : '' );
-				setOrDelete( 'gm_from', this.state.date_from );
-				setOrDelete( 'gm_to', this.state.date_to );
-
-				// Persist meta filters (`gm_meta_<key>`) and meta ranges (`gm_meta_min_<key>`, `gm_meta_max_<key>`)
-				const activeMetaKeys = new Set();
-				Object.keys( this.state.meta || {} ).forEach( ( metaKey ) => {
-					const val = this.state.meta[ metaKey ];
-					if ( val !== undefined && val !== null && val !== '' ) {
-						const paramKey = 'gm_meta_' + metaKey;
-						url.searchParams.set( paramKey, String( val ) );
-						activeMetaKeys.add( paramKey );
-					}
+				set( 'q', this.state.search );
+				set( 'paged', this.state.page > 1 ? this.state.page : '' );
+				set( 'sort', this.state.orderby );
+				set( 'min_price', this.state.min_price );
+				set( 'max_price', this.state.max_price );
+				set( 'rating', this.state.min_rating > 0 ? this.state.min_rating : '' );
+				[ [ 'sale', 'on_sale' ], [ 'stock', 'in_stock' ], [ 'featured', 'featured' ] ].forEach( ( [ key, stateKey ] ) => set( key, this.state[ stateKey ] ? '1' : '' ) );
+				set( 'from', this.state.date_from );
+				set( 'to', this.state.date_to );
+				Object.entries( this.state.meta || {} ).forEach( ( [ key, value ] ) => {
+					if ( Array.isArray( value ) ) value.forEach( ( item ) => params.append( prefix + 'meta_' + key + '[]', item ) );
+					else set( 'meta_' + key, value );
 				} );
-				Object.keys( this.state.meta_ranges || {} ).forEach( ( mrKey ) => {
-					const bounds = this.state.meta_ranges[ mrKey ];
+				Object.entries( this.state.meta_ranges || {} ).forEach( ( [ key, bounds ] ) => {
 					if ( ! bounds ) return;
-					if ( bounds.min !== undefined && bounds.min !== '' ) {
-						const pkMin = 'gm_meta_min_' + mrKey;
-						url.searchParams.set( pkMin, String( bounds.min ) );
-						activeMetaKeys.add( pkMin );
-					}
-					if ( bounds.max !== undefined && bounds.max !== '' ) {
-						const pkMax = 'gm_meta_max_' + mrKey;
-						url.searchParams.set( pkMax, String( bounds.max ) );
-						activeMetaKeys.add( pkMax );
-					}
+					set( 'meta_min_' + key, bounds.min );
+					set( 'meta_max_' + key, bounds.max );
 				} );
-
-				// Persist taxonomy facets (`gm_<taxonomy>`)
-				const activeFacetKeys = new Set();
-				Object.keys( this.state.facets || {} ).forEach( ( tax ) => {
-					const vals = this.state.facets[ tax ];
-					if ( Array.isArray( vals ) && vals.length > 0 ) {
-						const paramKey = 'gm_' + tax;
-						url.searchParams.set( paramKey, vals.join( ',' ) );
-						activeFacetKeys.add( paramKey );
-					}
+				Object.entries( this.state.facets || {} ).forEach( ( [ tax, values ] ) => {
+					if ( Array.isArray( values ) && values.length ) set( tax, values.join( ',' ) );
 				} );
-
-				const reservedParams = new Set( [
-					'gm_q',
-					'gm_paged',
-					'gm_sort',
-					'gm_min_price',
-					'gm_max_price',
-					'gm_rating',
-					'gm_sale',
-					'gm_stock',
-					'gm_featured',
-					'gm_from',
-					'gm_to',
-				] );
-
-				for ( const param of Array.from( url.searchParams.keys() ) ) {
-					if ( ! param.startsWith( 'gm_' ) || reservedParams.has( param ) ) {
-						continue;
-					}
-					if ( param.startsWith( 'gm_meta_' ) ) {
-						if ( ! activeMetaKeys.has( param ) ) {
-							url.searchParams.delete( param );
-						}
-					} else if ( ! activeFacetKeys.has( param ) ) {
-						url.searchParams.delete( param );
-					}
-				}
-
-				const nextUrlStr = url.toString();
-				if ( nextUrlStr !== prevUrlStr ) {
-					window.history.replaceState( null, '', nextUrlStr );
-				}
+				const previous = new URLSearchParams();
+				url.searchParams.forEach( ( value, key ) => { if ( key.startsWith( prefix ) ) previous.append( key, value ); } );
+				if ( previous.toString() === params.toString() ) return;
+				Array.from( previous.keys() ).forEach( ( key ) => url.searchParams.delete( key ) );
+				params.forEach( ( value, key ) => url.searchParams.append( key, value ) );
+				if ( url.href !== window.location.href ) window.history.pushState( null, '', url.href );
 			} catch ( e ) {}
 		}
 
-		hydrateFromUrl() {
-			if ( this.isPreviewMode() ) {
-				return false;
-			}
+		readUrlParams() {
+			const all = new URLSearchParams( window.location.search );
+			const params = new URLSearchParams();
+			const prefix = 'gm_' + this.urlNamespace + '_';
+			const hasOwn = Array.from( all.keys() ).some( ( key ) => key.startsWith( prefix ) );
+			all.forEach( ( value, key ) => {
+				if ( hasOwn ) {
+					if ( key.startsWith( prefix ) && key !== prefix + 'state' ) params.append( 'gm_' + key.slice( prefix.length ), value );
+				} else if ( key.startsWith( 'gm_' ) && ! namespacedParam.test( key ) ) {
+					params.append( key, value );
+				}
+			} );
+			return { params, hasOwn };
+		}
+
+		hydrateFromUrl( reset = true ) {
+			if ( this.isPreviewMode() ) return false;
+			const { params, hasOwn } = this.readUrlParams();
+			const hasAny = hasOwn || Array.from( params.keys() ).length > 0;
+			if ( reset || hasAny ) this.state = defaultState();
+			const reserved = new Set( [ 'q', 'paged', 'sort', 'min_price', 'max_price', 'rating', 'sale', 'stock', 'featured', 'from', 'to' ].map( ( key ) => 'gm_' + key ) );
+			this.state.search = ( params.get( 'gm_q' ) || '' ).trim();
+			this.state.page = Math.max( 1, parseInt( params.get( 'gm_paged' ), 10 ) || 1 );
+			this.state.orderby = params.get( 'gm_sort' ) || '';
+			[ 'min_price', 'max_price', 'rating' ].forEach( ( key ) => {
+				const value = parseFloat( params.get( 'gm_' + key ) );
+				if ( Number.isFinite( value ) ) this.state[ key === 'rating' ? 'min_rating' : key ] = key === 'rating' ? Math.max( 0, Math.floor( value ) ) : value;
+			} );
+			[ [ 'sale', 'on_sale' ], [ 'stock', 'in_stock' ], [ 'featured', 'featured' ] ].forEach( ( [ key, stateKey ] ) => { this.state[ stateKey ] = [ '1', 'true' ].includes( params.get( 'gm_' + key ) ); } );
+			this.state.date_from = params.get( 'gm_from' ) || '';
+			this.state.date_to = params.get( 'gm_to' ) || '';
+			params.forEach( ( value, key ) => {
+				if ( reserved.has( key ) || value === '' ) return;
+				if ( key.startsWith( 'gm_meta_min_' ) || key.startsWith( 'gm_meta_max_' ) ) {
+					const isMin = key.startsWith( 'gm_meta_min_' );
+					const metaKey = key.slice( 'gm_meta_min_'.length );
+					const number = parseFloat( value );
+					if ( metaKey && Number.isFinite( number ) ) {
+						this.state.meta_ranges[ metaKey ] ||= { min: '', max: '' };
+						this.state.meta_ranges[ metaKey ][ isMin ? 'min' : 'max' ] = number;
+					}
+				} else if ( key.startsWith( 'gm_meta_' ) ) {
+					const metaKey = key.slice( 'gm_meta_'.length ).replace( /\[\]$/, '' );
+					if ( ! metaKey ) return;
+					const checkbox = this.getMetaControls( metaKey ).some( ( input ) => input.type === 'checkbox' );
+					this.state.meta[ metaKey ] = key.endsWith( '[]' ) ? params.getAll( key ).filter( ( item ) => item !== '' ) : checkbox ? [ value ] : value;
+				} else {
+					const terms = value.split( ',' ).map( ( id ) => parseInt( id, 10 ) ).filter( ( id ) => id > 0 );
+					if ( terms.length ) this.state.facets[ key.slice( 3 ) ] = terms;
+				}
+			} );
+			this.syncFilterControls();
+			return hasAny;
+		}
+
+		restoreFromUrl() {
+			this.cancelPendingFilters();
+			const previous = stateSignature( this.state );
+			this.restoringUrl = true;
 			try {
-				const params = new URLSearchParams( window.location.search );
-				let hasAny = false;
-				const reservedParams = new Set( [
-					'gm_q',
-					'gm_paged',
-					'gm_sort',
-					'gm_min_price',
-					'gm_max_price',
-					'gm_rating',
-					'gm_sale',
-					'gm_stock',
-					'gm_featured',
-					'gm_from',
-					'gm_to',
-				] );
-
-				const q = params.get( 'gm_q' );
-				if ( q ) {
-					this.state.search = q.trim();
-					const searchInput = this.filtersWrap?.querySelector( '.gm-filter-search' );
-					if ( searchInput ) searchInput.value = this.state.search;
-					hasAny = true;
-				}
-
-				const paged = parseInt( params.get( 'gm_paged' ) || '', 10 );
-				if ( paged && paged > 1 ) {
-					this.state.page = paged;
-					hasAny = true;
-				}
-
-				const sort = params.get( 'gm_sort' );
-				if ( sort ) {
-					this.state.orderby = sort;
-					const sortSelect = this.filtersWrap?.querySelector( '.gm-woo-sort-select' );
-					if ( sortSelect ) sortSelect.value = sort;
-					hasAny = true;
-				}
-
-				const minPrice = params.get( 'gm_min_price' );
-				const maxPrice = params.get( 'gm_max_price' );
-				if ( minPrice !== null && minPrice !== '' ) {
-					this.state.min_price = parseFloat( minPrice );
-					hasAny = true;
-				}
-				if ( maxPrice !== null && maxPrice !== '' ) {
-					this.state.max_price = parseFloat( maxPrice );
-					hasAny = true;
-				}
-				if ( ( minPrice !== null && minPrice !== '' ) || ( maxPrice !== null && maxPrice !== '' ) ) {
-					const pSels = { minSlider: '.gm-price-range-min', maxSlider: '.gm-price-range-max', minInput: '.gm-price-input-min', maxInput: '.gm-price-input-max' };
-					this.filtersWrap?.querySelectorAll( '.gm-facet-price-range' ).forEach( ( pf ) => {
-						const absMin = parseFloat( pf.getAttribute( 'data-min' ) ?? '0' );
-						const absMax = parseFloat( pf.getAttribute( 'data-max' ) ?? '500' );
-						const low = this.state.min_price !== '' ? Math.max( absMin, Math.min( absMax, Number( this.state.min_price ) ) ) : absMin;
-						const high = this.state.max_price !== '' ? Math.max( low, Math.min( absMax, Number( this.state.max_price ) ) ) : absMax;
-						this.applyDualRangeVisuals( pf, pSels, low, high );
-					} );
-				}
-
-				const rating = parseInt( params.get( 'gm_rating' ) || '', 10 );
-				if ( rating > 0 ) {
-					this.state.min_rating = rating;
-					this.filtersWrap?.querySelectorAll( '.gm-rating-filter-btn' ).forEach( ( b ) => {
-						const isMatch = parseInt( b.getAttribute( 'data-rating' ) || b.value, 10 ) === rating;
-						b.classList.toggle( 'gm-active', isMatch );
-						b.setAttribute( 'aria-pressed', isMatch ? 'true' : 'false' );
-					} );
-					hasAny = true;
-				}
-
-				[
-					[ 'gm_sale', 'on_sale' ],
-					[ 'gm_stock', 'in_stock' ],
-					[ 'gm_featured', 'featured' ],
-				].forEach( ( [ paramKey, stateKey ] ) => {
-					const raw = params.get( paramKey );
-					if ( raw === '1' || raw === 'true' ) {
-						this.state[ stateKey ] = true;
-						this.filtersWrap
-							?.querySelectorAll( `.gm-status-toggle-btn[data-status="${stateKey}"], .gm-status-toggle-btn[data-status-key="${stateKey}"]` )
-							.forEach( ( b ) => {
-								b.classList.add( 'gm-active' );
-								b.setAttribute( 'aria-pressed', 'true' );
-							} );
-						hasAny = true;
-					}
-				} );
-
-				const dateFrom = params.get( 'gm_from' );
-				const dateTo = params.get( 'gm_to' );
-				if ( dateFrom ) {
-					this.state.date_from = dateFrom;
-					this.filtersWrap?.querySelectorAll( '.gm-date-from' ).forEach( ( d ) => ( d.value = dateFrom ) );
-					hasAny = true;
-				}
-				if ( dateTo ) {
-					this.state.date_to = dateTo;
-					this.filtersWrap?.querySelectorAll( '.gm-date-to' ).forEach( ( d ) => ( d.value = dateTo ) );
-					hasAny = true;
-				}
-
-				params.forEach( ( val, key ) => {
-					if ( ! key.startsWith( 'gm_' ) || reservedParams.has( key ) || ! val ) {
-						return;
-					}
-					if ( key.startsWith( 'gm_meta_min_' ) || key.startsWith( 'gm_meta_max_' ) ) {
-						const isMin = key.startsWith( 'gm_meta_min_' );
-						const mrKey = key.slice( isMin ? 'gm_meta_min_'.length : 'gm_meta_max_'.length );
-						const num = parseFloat( val );
-						if ( mrKey && ! isNaN( num ) ) {
-							if ( ! this.state.meta_ranges[ mrKey ] ) {
-								this.state.meta_ranges[ mrKey ] = { min: '', max: '' };
-							}
-							this.state.meta_ranges[ mrKey ][ isMin ? 'min' : 'max' ] = num;
-							const mrSels = { minSlider: '.gm-meta-range-min', maxSlider: '.gm-meta-range-max', minInput: '.gm-meta-input-min', maxInput: '.gm-meta-input-max' };
-							this.filtersWrap?.querySelectorAll( `.gm-facet-meta-range[data-meta-key="${mrKey}"]` ).forEach( ( mf ) => {
-								const absMin = parseFloat( mf.getAttribute( 'data-min' ) ?? '0' );
-								const absMax = parseFloat( mf.getAttribute( 'data-max' ) ?? '100' );
-								const b = this.state.meta_ranges[ mrKey ];
-								const lo = b.min !== '' ? Math.max( absMin, Math.min( absMax, b.min ) ) : absMin;
-								const hi = b.max !== '' ? Math.max( lo, Math.min( absMax, b.max ) ) : absMax;
-								this.applyDualRangeVisuals( mf, mrSels, lo, hi );
-							} );
-							hasAny = true;
-						}
-						return;
-					}
-					if ( key.startsWith( 'gm_meta_' ) ) {
-						const metaKey = key.slice( 'gm_meta_'.length );
-						if ( metaKey ) {
-							this.state.meta[ metaKey ] = val;
-							this.filtersWrap
-								?.querySelectorAll( `.gm-meta-input[data-meta-key="${metaKey}"], .gm-facet-meta[data-meta-key="${metaKey}"] .gm-meta-input` )
-								.forEach( ( m ) => ( m.value = val ) );
-							hasAny = true;
-						}
-						return;
-					}
-
-					const tax = key.slice( 'gm_'.length );
-					const termIds = val
-						.split( ',' )
-						.map( ( id ) => parseInt( id.trim(), 10 ) )
-						.filter( ( id ) => id > 0 );
-					if ( tax && termIds.length > 0 ) {
-						this.state.facets[ tax ] = termIds;
-						hasAny = true;
-
-						if ( this.filtersWrap ) {
-							this.filtersWrap.querySelectorAll( `.gm-facet[data-taxonomy="${tax}"] .gm-filter-btn` ).forEach( ( b ) => {
-								const bId = parseInt( b.getAttribute( 'data-term-id' ), 10 );
-								const match = termIds.includes( bId );
-								b.classList.toggle( 'gm-active', match );
-								b.setAttribute( 'aria-selected', match ? 'true' : 'false' );
-							} );
-							const select = this.filtersWrap.querySelector( `.gm-filter-select[data-taxonomy="${tax}"]` );
-							if ( select ) {
-								select.value = String( termIds[ 0 ] );
-							}
-							this.filtersWrap.querySelectorAll( `input.gm-filter-checkbox[data-taxonomy="${tax}"], input.gm-filter-checkbox-pill[data-taxonomy="${tax}"]` ).forEach( ( cb ) => {
-								const match = termIds.includes( parseInt( cb.value, 10 ) );
-								cb.checked = match;
-								cb.closest( '.gm-pill-option, label' )?.classList.toggle( 'gm-active', match );
-							} );
-							this.filtersWrap.querySelectorAll( `button.gm-filter-checkbox-pill[data-taxonomy="${tax}"]` ).forEach( ( pill ) => {
-								const pId = parseInt( pill.getAttribute( 'data-term-id' ), 10 );
-								const match = termIds.includes( pId );
-								pill.classList.toggle( 'gm-active', match );
-								pill.setAttribute( 'aria-pressed', match ? 'true' : 'false' );
-							} );
-							this.filtersWrap.querySelectorAll( `.gm-filter-radio[data-taxonomy="${tax}"]` ).forEach( ( r ) => {
-								r.checked = termIds.includes( parseInt( r.value, 10 ) );
-							} );
-							this.filtersWrap.querySelectorAll( `.gm-swatch-filter-btn[data-taxonomy="${tax}"]` ).forEach( ( sw ) => {
-								const sId = parseInt( sw.getAttribute( 'data-term-id' ), 10 );
-								const match = termIds.includes( sId );
-								sw.classList.toggle( 'gm-active', match );
-								sw.setAttribute( 'aria-pressed', match ? 'true' : 'false' );
-							} );
-						}
-					}
-				} );
-
-				if ( hasAny ) {
-					this.updateActiveFiltersBar();
-				}
-				return hasAny;
-			} catch ( e ) {
-				return false;
+				this.hydrateFromUrl();
+				const restored = stateSignature( this.state );
+				// A range debounce can leave the URL/state ahead of the last request.
+				if ( restored !== previous || restored !== this.requestedStateSignature ) this.fetchResults( false );
+			} finally {
+				this.restoringUrl = false;
 			}
 		}
 

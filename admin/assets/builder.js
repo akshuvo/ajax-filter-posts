@@ -19,6 +19,7 @@
 	const {
 		Button,
 		TextControl,
+		TextareaControl,
 		SelectControl,
 		RangeControl,
 		ToggleControl,
@@ -3262,6 +3263,10 @@
 					newFacet.placeholder = __( 'Search posts...', 'ajax-filter-posts' );
 				} else if ( type === 'meta-filter' ) {
 					newFacet.meta_key = '';
+					newFacet.control_type = 'text';
+					newFacet.compare = 'LIKE';
+					newFacet.option_source = 'auto';
+					newFacet.manual_options = '';
 				} else if ( type === 'meta-range' ) {
 					newFacet.meta_key = '';
 					newFacet.min_val = '';
@@ -3468,13 +3473,54 @@
 										onChange: ( val ) => updateFacet( idx, 'heading', val ),
 									} ),
 									facet.type === 'meta-filter' &&
-										el( TextControl, {
-											label: __( 'Post Meta Key', 'ajax-filter-posts' ),
-											value: facet.meta_key || '',
-											placeholder: 'e.g. event_city',
-											onChange: ( val ) => updateFacet( idx, 'meta_key', val ),
-											help: __( ' visitors can type a value to filter posts matching this custom field key.', 'ajax-filter-posts' ).trim(),
-										} ),
+										el( Fragment, null,
+											el( TextControl, {
+												label: __( 'Post Meta Key', 'ajax-filter-posts' ),
+												value: facet.meta_key || '',
+												placeholder: 'e.g. event_city',
+												onChange: ( val ) => updateFacet( idx, 'meta_key', val ),
+											} ),
+											el( SelectControl, {
+												label: __( 'Display Type', 'ajax-filter-posts' ),
+												value: facet.control_type || 'text',
+												options: [
+													{ label: __( 'Text', 'ajax-filter-posts' ), value: 'text' },
+													{ label: __( 'Select', 'ajax-filter-posts' ), value: 'select' },
+													{ label: __( 'Checkbox', 'ajax-filter-posts' ), value: 'checkbox' },
+													{ label: __( 'Radio', 'ajax-filter-posts' ), value: 'radio' },
+												],
+												onChange: ( val ) => {
+													updateFacet( idx, 'control_type', val );
+													updateFacet( idx, 'compare', val === 'text' ? 'LIKE' : val === 'checkbox' ? 'IN' : '=' );
+												},
+											} ),
+											( ! facet.control_type || facet.control_type === 'text' ) && el( SelectControl, {
+												label: __( 'Match Mode', 'ajax-filter-posts' ),
+												value: facet.compare || 'LIKE',
+												options: [
+													{ label: __( 'Contains (LIKE)', 'ajax-filter-posts' ), value: 'LIKE' },
+													{ label: __( 'Exact match (=)', 'ajax-filter-posts' ), value: '=' },
+												],
+												onChange: ( val ) => updateFacet( idx, 'compare', val ),
+											} ),
+											[ 'select', 'checkbox', 'radio' ].includes( facet.control_type ) && el( Fragment, null,
+												el( SelectControl, {
+													label: __( 'Option Source', 'ajax-filter-posts' ),
+													value: facet.option_source || 'auto',
+													options: [
+														{ label: __( 'Auto (published posts in this grid’s post types)', 'ajax-filter-posts' ), value: 'auto' },
+														{ label: __( 'Manual', 'ajax-filter-posts' ), value: 'manual' },
+													],
+													onChange: ( val ) => updateFacet( idx, 'option_source', val ),
+												} ),
+												facet.option_source === 'manual' && el( TextareaControl, {
+													label: __( 'Manual Options', 'ajax-filter-posts' ),
+													value: facet.manual_options || '',
+													help: __( 'One option per line: value|Label or plain value.', 'ajax-filter-posts' ),
+													onChange: ( val ) => updateFacet( idx, 'manual_options', val ),
+												} )
+											)
+										),
 									facet.type === 'meta-range' &&
 										el(
 											Fragment,
@@ -3484,7 +3530,7 @@
 												value: facet.meta_key || '',
 												placeholder: 'e.g. area_sqft or year',
 												onChange: ( val ) => updateFacet( idx, 'meta_key', val ),
-												help: __( 'Auto-detects bounds from published posts if Min/Max are left blank.', 'ajax-filter-posts' ),
+												help: __( 'Auto-detects bounds from published posts in this grid’s post types if Min/Max are left blank.', 'ajax-filter-posts' ),
 											} ),
 											el(
 												'div',
@@ -5186,7 +5232,7 @@
 			{
 				id: 'saas-blog',
 				title: __( 'SaaS Blog & Resource Hub', 'ajax-filter-posts' ),
-				desc: __( 'Category pill tabs, keyword search, sort dropdown, 3-column card grid, and numbered pagination.', 'ajax-filter-posts' ),
+				desc: __( 'Category pill tabs, keyword search, 3-column card grid, and numbered pagination.', 'ajax-filter-posts' ),
 				icon: 'welcome-write-blog',
 				requiresPro: false,
 				tags: [ 'Grid (3 Col)', 'Pills + Search', 'Numbered' ],
@@ -5194,16 +5240,15 @@
 				config: {
 					query: { post_type: 'post', posts_per_page: 9, orderby: 'date', order: 'DESC' },
 					facets: [
-						{ id: 'bp_cat', type: 'taxonomy-tabs', taxonomy: 'category', label: __( 'Category', 'ajax-filter-posts' ), style: 'pills', show_all: true, show_count: true },
-						{ id: 'bp_search', type: 'search', label: '', placeholder: __( 'Search articles…', 'ajax-filter-posts' ) },
-						{ id: 'bp_sort', type: 'sort', label: __( 'Sort', 'ajax-filter-posts' ) },
+						{ id: 'bp_cat', type: 'taxonomy-tabs', taxonomy: 'category', heading: __( 'Category', 'ajax-filter-posts' ), style: 'chips', show_all: true },
+						{ id: 'bp_search', type: 'search', placeholder: __( 'Search articles…', 'ajax-filter-posts' ) },
 					],
 					layout: { type: 'grid', filter_position: 'top', columns: { xs: 1, sm: 2, md: 3, lg: 3, xl: 3 }, col_gap: 24, row_gap: 24 },
 					pagination: { type: 'numbered', load_more_text: __( 'Load More', 'ajax-filter-posts' ) },
 				},
 				getBlocks: () => [
 					createBlock( 'gridmaster/featured-image', { size: 'medium_large', aspectRatio: '16/9', borderRadius: '8px', zoomOnHover: true } ),
-					createBlock( 'core/group', { layout: { type: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, [
+					createBlock( 'core/group', { layout: { type: 'flex', justifyContent: 'space-between', verticalAlignment: 'center' } }, [
 						createBlock( 'gridmaster/post-terms', { taxonomy: 'category' } ),
 						createBlock( 'gridmaster/reading-time', {} ),
 					] ),
@@ -5223,7 +5268,7 @@
 				config: {
 					query: { post_type: 'post', posts_per_page: 7, orderby: 'date', order: 'DESC' },
 					facets: [
-						{ id: 'bp_metro_cat', type: 'taxonomy-tabs', taxonomy: 'category', label: __( 'Topics', 'ajax-filter-posts' ), style: 'tabs', show_all: true },
+						{ id: 'bp_metro_cat', type: 'taxonomy-tabs', taxonomy: 'category', heading: __( 'Topics', 'ajax-filter-posts' ), style: 'tabs', show_all: true },
 						{ id: 'bp_metro_search', type: 'search', placeholder: __( 'Filter stories…', 'ajax-filter-posts' ) },
 					],
 					layout: { type: 'metro', filter_position: 'top', columns: { xs: 1, sm: 2, md: 3, lg: 3, xl: 3 }, col_gap: 20, row_gap: 20 },
@@ -5249,8 +5294,8 @@
 					query: { post_type: 'post', posts_per_page: 9, orderby: 'date', order: 'DESC' },
 					facets: [
 						{ id: 'bp_m_search', type: 'search', placeholder: __( 'Search showcase…', 'ajax-filter-posts' ) },
-						{ id: 'bp_m_cat', type: 'taxonomy-checkbox', taxonomy: 'category', label: __( 'Categories', 'ajax-filter-posts' ), show_count: true },
-						{ id: 'bp_m_tag', type: 'taxonomy-checkbox', taxonomy: 'post_tag', label: __( 'Tags', 'ajax-filter-posts' ), show_count: true },
+						{ id: 'bp_m_cat', type: 'taxonomy-checkbox', taxonomy: 'category', heading: __( 'Categories', 'ajax-filter-posts' ) },
+						{ id: 'bp_m_tag', type: 'taxonomy-checkbox', taxonomy: 'post_tag', heading: __( 'Tags', 'ajax-filter-posts' ) },
 					],
 					layout: { type: 'masonry', filter_position: 'drawer', drawer_button_label: __( 'Filter Showcase', 'ajax-filter-posts' ), columns: { xs: 1, sm: 2, md: 3, lg: 3, xl: 3 }, col_gap: 18, row_gap: 18 },
 					pagination: { type: 'numbered' },
@@ -5274,10 +5319,10 @@
 					query: { post_type: 'product', posts_per_page: 9, orderby: 'date', order: 'DESC' },
 					facets: [
 						{ id: 'bp_woo_search', type: 'search', placeholder: __( 'Search products…', 'ajax-filter-posts' ) },
-						{ id: 'bp_woo_cat', type: 'taxonomy-checkbox', taxonomy: 'product_cat', label: __( 'Categories', 'ajax-filter-posts' ), show_count: true },
-						{ id: 'bp_woo_price', type: 'price-range', label: __( 'Price Range', 'ajax-filter-posts' ) },
-						{ id: 'bp_woo_status', type: 'woo-status', label: __( 'Availability', 'ajax-filter-posts' ) },
-						{ id: 'bp_woo_rating', type: 'woo-rating', label: __( 'Minimum Rating', 'ajax-filter-posts' ) },
+						{ id: 'bp_woo_cat', type: 'taxonomy-checkbox', taxonomy: 'product_cat', heading: __( 'Categories', 'ajax-filter-posts' ) },
+						{ id: 'bp_woo_price', type: 'woo-price-range', heading: __( 'Price Range', 'ajax-filter-posts' ) },
+						{ id: 'bp_woo_status', type: 'woo-status-toggles', heading: __( 'Availability', 'ajax-filter-posts' ) },
+						{ id: 'bp_woo_rating', type: 'woo-rating-filter', heading: __( 'Minimum Rating', 'ajax-filter-posts' ) },
 					],
 					layout: { type: 'grid', filter_position: 'left_sidebar', sidebar_width: 280, sticky_sidebar: true, columns: { xs: 1, sm: 2, md: 3, lg: 3, xl: 3 }, col_gap: 20, row_gap: 20 },
 					pagination: { type: 'numbered' },
@@ -5285,9 +5330,9 @@
 				getBlocks: () => [
 					createBlock( 'gridmaster/featured-image', { size: 'medium_large', aspectRatio: '1/1', borderRadius: '8px', zoomOnHover: true } ),
 					createBlock( 'gridmaster/title', { tagName: 'h3', fontSize: '16px', isLink: true } ),
-					createBlock( 'gridmaster-pro/woo-price', {} ),
-					createBlock( 'gridmaster-pro/woo-rating', {} ),
-					createBlock( 'gridmaster-pro/woo-add-to-cart', {} ),
+					createBlock( 'gridmaster-pro/product-price', {} ),
+					createBlock( 'gridmaster-pro/product-rating', {} ),
+					createBlock( 'gridmaster-pro/add-to-cart', {} ),
 				],
 			},
 		];

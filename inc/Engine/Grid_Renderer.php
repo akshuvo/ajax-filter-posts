@@ -34,9 +34,10 @@ class Grid_Renderer {
 	 * Extracts sanitized runtime filter & pagination parameters from URL query vars (`gm_*`).
 	 *
 	 * @param array|null $raw_query Optional query vars (defaults to $_GET).
+	 * @param string     $url_namespace Optional instance namespace, e.g. g12_1.
 	 * @return array
 	 */
-	public static function extract_url_runtime_params( $raw_query = null ) {
+	public static function extract_url_runtime_params( $raw_query = null, $url_namespace = '' ) {
 		if ( null === $raw_query ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			$raw_query = isset( $_GET ) && is_array( $_GET ) ? wp_unslash( $_GET ) : array();
@@ -44,6 +45,27 @@ class Grid_Renderer {
 		if ( empty( $raw_query ) || ! is_array( $raw_query ) ) {
 			return array();
 		}
+
+		// Normalize only this instance's keys to the legacy parser's internal format.
+		// Any own key (including the empty-state marker) overrides legacy state.
+		$own_query = array();
+		$has_own   = false;
+		$prefix    = preg_match( '/^g[0-9]+_[1-9][0-9]*$/', $url_namespace ) ? 'gm_' . $url_namespace . '_' : '';
+		foreach ( $raw_query as $key => $value ) {
+			if ( $prefix && 0 === strpos( $key, $prefix ) ) {
+				$has_own = true;
+				if ( $key !== $prefix . 'state' ) {
+					$own_query[ 'gm_' . substr( $key, strlen( $prefix ) ) ] = $value;
+				}
+			}
+		}
+		$raw_query = $has_own ? $own_query : array_filter(
+			$raw_query,
+			static function ( $key ) {
+				return ! preg_match( '/^gm_g[0-9]+_[0-9]+_/', (string) $key );
+			},
+			ARRAY_FILTER_USE_KEY
+		);
 
 		$params   = array();
 		$reserved = array(
@@ -60,7 +82,13 @@ class Grid_Renderer {
 			'gm_to',
 		);
 
-		if ( ! empty( $raw_query['gm_q'] ) ) {
+		foreach ( $reserved as $key ) {
+			if ( isset( $raw_query[ $key ] ) && ! is_scalar( $raw_query[ $key ] ) ) {
+				unset( $raw_query[ $key ] );
+			}
+		}
+
+		if ( isset( $raw_query['gm_q'] ) && '' !== $raw_query['gm_q'] ) {
 			$params['search'] = sanitize_text_field( (string) $raw_query['gm_q'] );
 		}
 		if ( ! empty( $raw_query['gm_paged'] ) ) {
@@ -120,14 +148,20 @@ class Grid_Renderer {
 			}
 			if ( 0 === strpos( $key, 'gm_meta_' ) ) {
 				$meta_key = sanitize_key( substr( $key, strlen( 'gm_meta_' ) ) );
-				if ( $meta_key ) {
+				if ( $meta_key && is_array( $value ) ) {
+					$values = array_map( 'sanitize_text_field', array_map( 'strval', array_filter( $value, 'is_scalar' ) ) );
+					$values = array_values( array_unique( array_filter( $values, 'strlen' ) ) );
+					if ( $values ) {
+						$params['meta'][ $meta_key ] = $values;
+					}
+				} elseif ( $meta_key && is_scalar( $value ) ) {
 					$params['meta'][ $meta_key ] = sanitize_text_field( (string) $value );
 				}
 				continue;
 			}
 			$taxonomy = sanitize_key( substr( $key, 3 ) );
 			if ( $taxonomy ) {
-				$parts    = is_array( $value ) ? $value : explode( ',', (string) $value );
+				$parts    = is_array( $value ) ? array_filter( $value, 'is_scalar' ) : explode( ',', (string) $value );
 				$term_ids = array_values( array_filter( array_map( 'absint', $parts ) ) );
 				if ( ! empty( $term_ids ) ) {
 					$params['facets'][ $taxonomy ] = $term_ids;
@@ -183,6 +217,7 @@ class Grid_Renderer {
 	 */
 	public static function render_grid( $grid_id, $runtime_params = array() ) {
 		static $rendering_grids = array();
+		static $url_occurrences = array();
 
 		$grid_id = absint( $grid_id );
 		if ( isset( $rendering_grids[ $grid_id ] ) ) {
@@ -231,19 +266,24 @@ class Grid_Renderer {
 		}
 		$block_content = ! empty( $grid->block_content ) ? $grid->block_content : Grid_Repository::default_block_content();
 
+		$url_occurrences[ $grid_id ] = isset( $url_occurrences[ $grid_id ] ) ? $url_occurrences[ $grid_id ] + 1 : 1;
+		$url_namespace = 'g' . $grid_id . '_' . $url_occurrences[ $grid_id ];
+
 		$url_hydrated = false;
 		if ( empty( $runtime_params ) && ! is_admin() ) {
-			$url_params = self::extract_url_runtime_params();
+			$url_params = self::extract_url_runtime_params( null, $url_namespace );
+			$url_hydrated = true;
 			if ( ! empty( $url_params ) ) {
 				$runtime_params = $url_params;
-				$url_hydrated   = true;
 			}
 		}
 
 		// Execute query.
-		$query = Query_Builder::execute( $config['query'], $runtime_params );
+		$query_config           = $config['query'];
+		$query_config['facets'] = isset( $config['facets'] ) ? $config['facets'] : array();
+		$query                 = Query_Builder::execute( $query_config, $runtime_params );
 
-		$extra_attrs = array();
+		$extra_attrs = array( 'data-url-namespace' => $url_namespace );
 		if ( ! empty( $url_hydrated ) ) {
 			$extra_attrs['data-url-hydrated'] = '1';
 		}
@@ -287,6 +327,7 @@ class Grid_Renderer {
 		$preview_query_config = isset( $config['query'] ) ? $config['query'] : array();
 		$posts_per_page = isset( $preview_query_config['posts_per_page'] ) ? absint( $preview_query_config['posts_per_page'] ) : 6;
 		$preview_query_config['posts_per_page'] = min( 6, max( 1, $posts_per_page ) );
+		$preview_query_config['facets'] = isset( $config['facets'] ) ? $config['facets'] : array();
 
 		$query = Query_Builder::execute( $preview_query_config, $runtime_params );
 
@@ -383,7 +424,7 @@ class Grid_Renderer {
 		}
 
 		$has_facets        = ! empty( $config['facets'] ) && is_array( $config['facets'] );
-		$facets_html       = $has_facets ? Filter_Registry::render_facets( $config['facets'], $grid_id, $runtime_params, $is_preview, $layout ) : '';
+		$facets_html       = $has_facets ? Filter_Registry::render_facets( $config['facets'], $grid_id, $runtime_params, $is_preview, $layout, $config ) : '';
 		$has_split_wrapper = $has_facets && in_array( $filter_position, array( 'left_sidebar', 'right_sidebar', 'drawer' ), true );
 
 		$pagination_cfg  = ! empty( $config['pagination'] ) ? $config['pagination'] : array();
@@ -988,6 +1029,11 @@ class Grid_Renderer {
 					'nonce'     => wp_create_nonce( 'wp_rest' ),
 					'errorText' => __( 'Could not load posts. Please retry.', 'ajax-filter-posts' ),
 					'retryText' => __( 'Retry', 'ajax-filter-posts' ),
+					/* translators: %d: Number of visible grid items. */
+					'showingItemText' => __( 'Showing %d item.', 'ajax-filter-posts' ),
+					/* translators: %d: Number of visible grid items. */
+					'showingItemsText' => __( 'Showing %d items.', 'ajax-filter-posts' ),
+					'noResultsText' => __( 'No posts found matching your filters.', 'ajax-filter-posts' ),
 				)
 			);
 		}

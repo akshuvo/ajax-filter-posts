@@ -14,6 +14,8 @@ For retrospective records, describe observed source and explicitly mark original
 - [0004 — Native Gutenberg card builder](0004-native-gutenberg-card-builder.md): Proposed.
 - [0005 — Versioned extension contract](0005-versioned-extension-contract.md): Proposed.
 
+- [0006 — Instance URL state](0006-instance-url-state.md): Proposed record of the implemented M1 namespace/history design.
+
 Further architectural decisions should add a new numbered record only when needed; current observed behavior remains separate from the proposed redesign.
 
 ## Template
