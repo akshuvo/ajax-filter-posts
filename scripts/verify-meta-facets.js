@@ -49,6 +49,7 @@ class Element {
 	querySelectorAll( selector ) { return this.children.flatMap( ( child ) => [ ...( child.matches( selector ) ? [ child ] : [] ), ...child.querySelectorAll( selector ) ] ); }
 	querySelector( selector ) { return this.querySelectorAll( selector )[ 0 ] || null; }
 	addEventListener( type, callback ) { ( this.listeners[ type ] ||= [] ).push( callback ); }
+	removeEventListener( type, callback ) { this.listeners[ type ] = ( this.listeners[ type ] || [] ).filter( item => item !== callback ); }
 	dispatch( type, target ) { ( this.listeners[ type ] || [] ).forEach( ( callback ) => callback( { target, preventDefault() {} } ) ); }
 }
 
@@ -64,7 +65,7 @@ const sandbox = { window, document, URL, URLSearchParams, AbortController,
 	fetch( url, options ) { requests.push( JSON.parse( options.body ) ); return new Promise( () => {} ); },
 };
 const source = fs.readFileSync( path.join( __dirname, '../assets/js/frontend-v2.js' ), 'utf8' );
-vm.runInNewContext( source.replace( '// Auto-initialize all grids on page load', 'window.TestGridInstance = GridInstance;\n\t// Auto-initialize all grids on page load' ), sandbox );
+vm.runInNewContext( source.replace( '// Host callers may initialize a placement without touching its siblings.', 'window.TestGridInstance = GridInstance;\n\t// Host callers may initialize a placement without touching its siblings.' ), sandbox );
 const plain = ( value ) => JSON.parse( JSON.stringify( value ) );
 const input = ( type, key, value ) => new Element( 'input', { type, class: type === 'text' ? 'gm-meta-input' : 'gm-meta-' + type, 'data-meta-key': key, value } );
 const label = ( control, text ) => { const span = new Element( 'span' ); span.textContent = text; return new Element( 'label', {}, [ control, span ] ); };
@@ -146,6 +147,30 @@ test( 'legacy scalar URL selects a checkbox and next request retains array shape
 	grid.hydrateFromUrl();
 	assert.deepEqual( plain( grid.state.meta.city ), [ '0' ] );
 	assert.equal( zero.checked, true );
+} );
+test( 'unavailable counts hide stale numbers, keep choices usable and recover after retry', () => {
+	const count = new Element( 'span', { class: 'gm-term-count' } );
+	const option = new Element( 'option', { class: 'gm-term-hidden gm-term-empty' } );
+	option.dataset = {};
+	option.textContent = 'Category (12)';
+	option.hidden = true;
+	option.disabled = true;
+	const facet = new Element( 'div', { class: 'gm-facet', 'data-taxonomy': 'category' }, [ count, option ] );
+	const originalFilters = grid.filtersWrap;
+	grid.filtersWrap = new Element( 'div', {}, [ facet ] );
+	grid.updateFacetCountAvailability( [ 'category' ], 'Counts unavailable' );
+	assert.equal( count.hidden, true );
+	assert.equal( option.disabled, false );
+	assert.equal( option.hidden, false );
+	assert.equal( option.textContent, 'Category' );
+	assert.equal( option.classList.contains( 'gm-term-hidden' ), false );
+	const notice = grid.filtersWrap.querySelector( '.gm-facet-count-notice' );
+	assert.equal( notice.getAttribute( 'role' ), 'status' );
+	assert.equal( notice.textContent, 'Counts unavailable' );
+	grid.updateFacetCountAvailability( [], '' );
+	assert.equal( count.hidden, false );
+	assert.equal( notice.hidden, true );
+	grid.filtersWrap = originalFilters;
 } );
 test( 'server rendered initial checkbox selections enter runtime state', () => {
 	grid.state.meta = {}; ny.checked = true; zero.checked = true;

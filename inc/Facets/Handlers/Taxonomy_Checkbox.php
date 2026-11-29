@@ -31,7 +31,10 @@ class Taxonomy_Checkbox implements Facet_Handler_Interface {
 			$term_args['include'] = array_values( array_filter( array_map( 'absint', $facet['include_terms'] ) ) );
 		}
 
-		$terms = get_terms( $term_args );
+		$terms = \GridMaster\Facets\Term_Options::get( $facet, $runtime_params, $term_args );
+		if ( is_wp_error( $terms ) ) {
+			return '<p class="gm-facet-options-notice" role="status">' . esc_html( $terms->get_error_message() ) . '</p>';
+		}
 
 		if ( empty( $terms ) || is_wp_error( $terms ) ) {
 			return '';
@@ -48,7 +51,7 @@ class Taxonomy_Checkbox implements Facet_Handler_Interface {
 			<div class="gm-checkbox-group">
 				<?php foreach ( $terms as $term ) :
 					$checked = in_array( $term->term_id, $active_terms, false );
-					$input_id = 'gm-cb-' . $grid_id . '-' . $term->term_id;
+					$input_id = wp_unique_id( 'gm-cb-' . $grid_id . '-' . $term->term_id . '-' );
 					?>
 					<label class="gm-checkbox-label" for="<?php echo esc_attr( $input_id ); ?>">
 						<input type="checkbox" id="<?php echo esc_attr( $input_id ); ?>" class="gm-filter-checkbox" data-taxonomy="<?php echo esc_attr( $taxonomy ); ?>" value="<?php echo esc_attr( $term->term_id ); ?>" <?php checked( $checked ); ?> />

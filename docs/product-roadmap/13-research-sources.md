@@ -75,3 +75,18 @@ Some pages timed out or guessed paths were unavailable: Content Views homepage, 
 Live browser evidence covers one local Free+Pro pair and Storefront. The environment required sandbox escalation for Chrome/network access; after the user objected to repeated approval prompts, no further escalation calls were made. No theme/plugin state was changed. Guest interaction automation timed out, so filter/retry was not certified live; the public empty-search response was verified. No protected fixtures, large-data benchmarks, actual mail/license/purchase flows, representative interviews or historical version-pair coverage were available.
 
 Dates on old repository docs are not current certification. Keep source findings, browser observations, vendor claims and recommendations separate when promoting a milestone. Refresh candidate evidence and effort after exact-version fixtures and product-owner prioritization. This phase did not modify application code, configuration, grids or saved settings.
+
+## GM-M04 implementation research refresh — 2026-11-29
+
+These primary pages were opened during typed-field preparation. They establish documented API/storage behavior, not tested GridMaster/ACF compatibility. Exact installed ACF versions remain unknown; no dependency was installed or toggled.
+
+| Source | Confirmed | Version / remaining uncertainty |
+| --- | --- | --- |
+| [ACF get_field_object](https://www.advancedcustomfields.com/resources/get_field_object/) | Selected definition lookup, independent value loading flag, field key/name selection | Page updated 2024-02-06; exact supported version fixture pending |
+| [ACF get_field_objects](https://www.advancedcustomfields.com/resources/get_field_objects/) | Post-saved field definitions and optional value loading | Not a complete safe global field inventory; no API executed locally |
+| [ACF get_field](https://www.advancedcustomfields.com/resources/get_field/) | Raw/formatted value separation and output escaping responsibility | Additional HTML-safe option documented since 6.2.6; no certified minimum chosen |
+| [ACF Date Picker](https://www.advancedcustomfields.com/resources/date-picker/) | Stored `Ymd` differs from configurable display/return formatting | Date-only timezone semantics require GridMaster tests |
+| [ACF Image](https://www.advancedcustomfields.com/resources/image/) | ID, URL or array return forms | Attachment access/hydration still consumer work |
+| [WordPress register_meta](https://developer.wordpress.org/reference/functions/register_meta/) | Native types, subtype registration and sanitizer/auth metadata | Registration is not GridMaster publication or a generic access decision |
+
+The native backend currently uses WordPress metadata only; ACF resolution remains planned. See [PRD 0007](../prd/0007-published-typed-fields.md). Historical discovery limitations above do not supersede the later live editor/guest evidence in the [execution log](15-implementation-log.md).

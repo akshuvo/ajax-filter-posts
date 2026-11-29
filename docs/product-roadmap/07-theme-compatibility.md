@@ -48,3 +48,16 @@ Capture screenshots at identical content/viewport states and compare both layout
 5. Do not adopt Shadow DOM as a default: it would complicate Gutenberg/core block styling, existing custom CSS and commerce scripts. Avoid global `all:unset` or universal reset.
 
 Publish a compatibility ledger by tested WordPress/PHP/theme/plugin pair, exact scenario, date, status and known issue. Certification expires on major host changes until rerun. GM-M06 owns the first reusable smoke/visual suite; every adapter milestone inherits this policy.
+
+## Implementation compatibility ledger — 2026-11-29
+
+| Host/theme | Exact version | Evidence | Status / limits |
+| --- | --- | --- | --- |
+| Storefront | 4.6.2 | Existing paired guest pages, filtering/error/retry and geometry 1280/768/375/320px | Locally exercised smoke; not complete theme certification |
+| Synthetic global reset + RTL | Not a vendor theme | Existing rendered markup, outside form style equality, eight viewport/direction cases, 340px container | Shared CSS evidence only; authored viewport columns retained |
+| Astra | 4.14.3 installed | Header/source presence only | Untested |
+| Twenty Twenty-Five / Four / Three | 1.5 / 1.6 / 1.7 installed | Header/source presence only | Untested block/global-style/FSE combinations |
+| Hello Elementor | Installed; version not recorded | Files present | Untested |
+| Other named themes | Unknown | Research/source expectations only | Untested |
+
+No theme was installed/switched or owner theme settings changed. Chromium only; Firefox/WebKit executable packages are unavailable. Container-relative breakpoint settings remain an explicit future product decision; no migration of saved viewport columns was performed. [Current execution evidence](15-implementation-log.md).

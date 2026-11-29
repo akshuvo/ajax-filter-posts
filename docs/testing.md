@@ -1,4 +1,40 @@
+## Current host and portability verification — 2026-11-29
+
+Run `GM_TEST_WOO=1 node scripts/verify-public-contracts.js` for real-core Free/paired/reverse/Pro-only plus existing native Woo fixtures in disposable databases. Latest counts and caveats are in the [execution log](product-roadmap/15-implementation-log.md). It also executes source-example, embed, redaction/no-write and portable-review/import/re-export fixtures. Dependencies are not activated on the owner site.
+
+Read-only or unsaved Chromium fixtures: `node scripts/verify-lifecycle-browser.js`, `node scripts/verify-builder-bridge-browser.js`, `node scripts/verify-embed-browser.js`, `node scripts/verify-countdown-browser.js`, `node scripts/verify-media-lifecycle-browser.js`, `node scripts/verify-theme-browser.js`, `node scripts/verify-diagnostics-browser.js` and `node scripts/verify-import-review-browser.js`. The last allows only the read-only review endpoint and intercepts every real import write. File/network/timeouts are injected in browser memory. Synthetic host hooks/reset CSS are not vendor certification. Native block components are mounted without creating an owner post/autodraft. Firefox/WebKit are unavailable.
+
+Existing public/source/field browser suites, URL/meta/blueprint/source offline suites and PHP storage/custom-code/Pro meta/recount/SKU/quote suites remain required where affected. All six card registration touchpoints have retained verifier coverage. `npm test` remains a placeholder and is not evidence.
+
+## GM-M04–06 execution update — 2026-11-29
+
+Typed field publication, existing card consumers, conditional rules, Pro typed filters/sorting and shared recount mapping are implemented with local native/editor/SQL tests. ACF uses API fixtures; exact real ACF versions remain uncertified. [PRD 0007](prd/0007-published-typed-fields.md) owns current contracts and supersedes the earlier partial-backend description below.
+
+GM-M05 native CPT commerce is locally implemented: shared catalogue visibility and real card/action data, opt-in coherent variation matching, source-scoped counts/bounds/sorting, and explicit stored-price policy. Native Woo 11.3.1 fixtures pass; wider versions, paid extensions and large variable catalogues remain uncertified. Preview purchase clicks/forms are blocked. [PRD 0008](prd/0008-woocommerce-catalogue-parity.md), [execution log](product-roadmap/15-implementation-log.md).
+
+## Historical first GM-M04 backend slice (superseded)
+
+The isolated `node scripts/verify-public-contracts.js` runner also invokes `tests/public-contracts/field-fixtures.php`: eight legacy card/image cases and 23 native mapping/value/access/batch cases. These cover real metadata storage, stored false versus missing, zero, scalar choices, strict dates/timezone, projected image references, protected/public boundaries, per-grid IDs and a one-query metadata batch. Existing typed-field consumers are not implemented; these passing backend tests do not certify ACF, card/facet/condition/query integration or an end-user typed feature. [PRD 0007](prd/0007-published-typed-fields.md) owns remaining acceptance.
+
+## GM-M03 source checks — 2026-11-29
+
+Counts in this section record the M03 completion snapshot. Current combined results, including M04 native cases, are in the [execution log](product-roadmap/15-implementation-log.md).
+
+- `node scripts/verify-public-contracts.js`: 107 Free / 134 paired / 134 reverse-order checks plus Pro-only guard. Includes registry/dependency/projection and explicit source/control policy, source save/export/import/duplicate; all writes are in disposable databases.
+- `node scripts/verify-source-builder.js`: shipped helper/component behavior, legacy inference, incompatible taxonomy/card/control review, cancel and immutable/premium preservation.
+- `node scripts/verify-source-browser.js`: actual editor assets and unsaved in-memory source fixtures. Uses Local auto-login, blocks grid-write requests, verifies original backup JSON, focus trap/Escape/restoration, 375px, source/post type and Woo filter choices; synthetic inactive/unknown descriptor cases do not toggle plugins. No existing grid is saved.
+- `node scripts/verify-public-browser.js` remains the read-only guest/multiple-grid/error/count recovery smoke. Editor saves/insertion, screen reader, live Free-only toggles and the full support matrix remain separate certification gates.
+
 # Free testing and quality standards
+
+## GM-M01/02 isolated verification — 2026-11-29
+
+Run `node scripts/verify-public-contracts.js` for actual WordPress role/query/REST tests in random disposable databases, covering Free, paired and Pro-only dependency failure. The runner reads DB connection constants through `wp config get` without printing credentials; it never boots the owner's wp-config. It isolates content/MU/drop-ins, blocks HTTP/mail, disables hard rewrite writes and drops only its own random database. A cleanup failure fails the command. DB-create privileges and the existing local WordPress/PHP/Node tools are prerequisites; no dependency is installed.
+
+Add `GM_TEST_SCALE=100,10000,100000` for independent two-facet arithmetic oracles and seven-sample cold/warm timing/memory/query/payload measurements. `node scripts/verify-public-browser.js` uses the existing demo URLs and real public render calls; failure/count-outage responses are intercepted, with no builder saves or plugin toggles. It requires the already installed Playwright browser tooling. Avoid running the broader existing E2E suite against owner data because some scenarios save/delete grids.
+
+The [execution log](product-roadmap/15-implementation-log.md) contains exact results, source/version baselines, the regression commands and not-run matrix. Local fixture success is not general plugin/theme/version certification. Existing historical evidence below retains its original scope.
+
 
 ## M1 multi-grid navigation and drawer regression (2026-11-28)
 

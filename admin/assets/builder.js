@@ -48,6 +48,16 @@
 		errorText: __( 'Could not load posts. Please retry.', 'ajax-filter-posts' ),
 		retryText: __( 'Retry', 'ajax-filter-posts' ),
 	};
+	// Preview filtering stays interactive; purchase actions cannot mutate the visitor's cart.
+	function previewCommerceGuard() {
+		document.addEventListener( 'click', function ( event ) {
+			if ( event.target.closest( '.add_to_cart_button, .ajax_add_to_cart, a[href*="add-to-cart="]' ) ) {
+				event.preventDefault();
+				event.stopImmediatePropagation();
+			}
+		}, true );
+		document.addEventListener( 'submit', function ( event ) { event.preventDefault(); event.stopImmediatePropagation(); }, true );
+	}
 	const readApiResponse = async ( response ) => {
 		const data = await response.json();
 		if ( ! response.ok ) {
@@ -57,6 +67,84 @@
 		}
 		return data;
 	};
+
+	// Missing identities are inferred for display only; saving a legacy grid does not add one.
+	function sourceForConfig( config, metadata ) {
+		const types = Array.isArray( config.query?.post_type ) ? config.query.post_type : String( config.query?.post_type || 'post' ).split( ',' ).map( ( type ) => type.trim() );
+		const explicit = Object.prototype.hasOwnProperty.call( config, 'source' );
+		const id = explicit ? config.source?.id : ( types.length === 1 && types[ 0 ] === 'product' ? 'woocommerce/products' : 'wordpress/posts' );
+		const source = ( metadata.sources || [] ).find( ( item ) => item.id === id );
+		return source && ( ! explicit || config.source?.schema_version === source.schema_version ) ? source : {
+			id: typeof id === 'string' ? id : '', label: __( 'Unavailable saved source', 'ajax-filter-posts' ),
+			available: false, capabilities: [], post_types: [],
+			message: __( 'Restore the source provider or choose an available source. Your saved settings are retained.', 'ajax-filter-posts' ),
+		};
+	}
+
+	function sourceSupportsFacet( source, type ) {
+		if ( typeof type !== 'string' ) return false;
+		const capability = type.startsWith( 'taxonomy-' ) ? 'taxonomy' : type;
+		return !! source.available && ( type === 'reset' || source.capabilities.includes( capability ) );
+	}
+
+	function sourceSupportsBlock( source, block ) {
+		let capability = '';
+		if ( [ 'gridmaster-pro/card-video', 'gridmaster-pro/video-lightbox' ].includes( block.name ) ) capability = 'video-fields';
+		else if ( block.name === 'gridmaster-pro/bookmark-button' ) capability = 'card-actions';
+		else if ( [ 'gridmaster-pro/product-price', 'gridmaster-pro/add-to-cart' ].includes( block.name ) || ( block.name === 'gridmaster/badge' && [ 'sale', 'discount' ].includes( block.attributes?.badgeType || block.attrs?.badgeType ) ) ) capability = 'woo-fields';
+		else if ( [ 'action-bar', 'variation-swatches', 'product-compare', 'request-quote', 'product-meta', 'badge', 'product-rating', 'stock-status', 'sale-countdown', 'quick-view' ].some( ( name ) => block.name === 'gridmaster-pro/' + name ) ) capability = 'woo-pro-fields';
+		return ! capability || ( source.available && source.capabilities.includes( capability ) );
+	}
+
+	function sourceTaxonomies( metadata, types ) {
+		return ( metadata.taxonomies || [] ).filter( ( taxonomy ) => ( taxonomy.post_types || [] ).some( ( type ) => types.includes( type ) ) );
+	}
+
+	function taxonomyChoices( config, metadata, selected = '' ) {
+		const types = Array.isArray( config.query?.post_type ) ? config.query.post_type : String( config.query?.post_type || 'post' ).split( ',' ).map( ( type ) => type.trim() );
+		const options = sourceTaxonomies( metadata, types ).map( ( taxonomy ) => ( { label: taxonomy.label + ' (' + taxonomy.name + ')', value: taxonomy.name } ) );
+		if ( selected && ! options.some( ( option ) => option.value === selected ) ) options.unshift( { label: sprintf( __( '%s (saved; unavailable for these post types)', 'ajax-filter-posts' ), selected ), value: selected, disabled: true } );
+		return options;
+	}
+
+	function publishedFieldChoices( config, selected, types ) {
+		const fields = ( config.dynamic_fields?.items || [] ).filter( ( field ) => field.public === true && types.includes( field.type ) );
+		return [ { label: __( 'Use legacy key / default ordering', 'ajax-filter-posts' ), value: '' },
+			...( selected && ! fields.some( ( field ) => field.id === selected ) ? [ { label: __( 'Saved field unavailable', 'ajax-filter-posts' ) + ' (' + selected + ')', value: selected, disabled: true } ] : [] ),
+			...fields.map( ( field ) => ( { value: field.id, label: field.label || field.id } ) ) ];
+	}
+
+	function sourceChangeIssues( config, blocks, target, metadata = {} ) {
+		const issues = [];
+		const query = config.query || {};
+		const types = Array.isArray( query.post_type ) ? query.post_type : String( query.post_type || 'post' ).split( ',' ).map( ( type ) => type.trim() );
+		if ( target.post_types.length && types.some( ( type ) => ! target.post_types.includes( type ) ) ) {
+			issues.push( sprintf( __( 'Post types will change to: %s.', 'ajax-filter-posts' ), target.post_types[ 0 ] ) );
+		}
+		const applicableTaxonomies = sourceTaxonomies( metadata, target.post_types.length ? target.post_types : types ).map( ( taxonomy ) => taxonomy.name );
+		const checkTaxonomy = ( name ) => {
+			if ( metadata.taxonomies && name && ! applicableTaxonomies.includes( name ) ) issues.push( sprintf( __( 'Taxonomy %s is unavailable for these post types. Its saved constraint is retained.', 'ajax-filter-posts' ), name ) );
+		};
+		const visitClauses = ( clauses ) => Object.values( clauses || {} ).forEach( ( clause ) => {
+			if ( clause && typeof clause === 'object' ) { if ( clause.taxonomy ) checkTaxonomy( clause.taxonomy ); else visitClauses( clause ); }
+		} );
+		visitClauses( query.tax_query );
+		( config.facets || [] ).forEach( ( facet ) => {
+			if ( ! sourceSupportsFacet( target, facet.type || 'taxonomy-tabs' ) ) issues.push( sprintf( __( 'Filter unavailable: %s.', 'ajax-filter-posts' ), facet.heading || facet.type ) );
+			if ( ( facet.type || '' ).startsWith( 'taxonomy-' ) || [ 'multi-select', 'woo-attribute-swatches' ].includes( facet.type ) ) checkTaxonomy( facet.taxonomy || 'category' );
+		} );
+		if ( query.meta_query?.length && ! target.capabilities.includes( 'advanced-query' ) ) issues.push( __( 'Advanced custom-field query requires its provider.', 'ajax-filter-posts' ) );
+		if ( query.product_matching === 'variation' && ! target.capabilities.includes( 'woo-variation-match' ) ) issues.push( __( 'Available-variation matching requires its native WooCommerce provider.', 'ajax-filter-posts' ) );
+		if ( ! target.capabilities.includes( 'woo-query' ) && ( query.search_by_sku || query.hide_out_of_stock || ( query.product_source && query.product_source !== 'all' ) || [ 'price', 'price-desc', 'popularity', 'rating', 'sku' ].includes( query.orderby ) ) ) {
+			issues.push( __( 'WooCommerce query settings or sorting require the WooCommerce source and query provider.', 'ajax-filter-posts' ) );
+		}
+		const visit = ( items ) => ( items || [] ).forEach( ( block ) => {
+			if ( ! sourceSupportsBlock( target, block ) ) issues.push( sprintf( __( 'Card element unavailable: %s.', 'ajax-filter-posts' ), wp.blocks.getBlockType( block.name )?.title || block.name ) );
+			visit( block.innerBlocks );
+		} );
+		visit( blocks );
+		return Array.from( new Set( issues ) );
+	}
 
 	/**
 	 * Safe copy to clipboard with fallback for non-HTTPS / restricted permissions.
@@ -100,7 +188,7 @@
 	 * Block Inserter Popover component.
 	 */
 	function MoreBlocksPopover( props ) {
-		const { isOpen, onClose, onSelectBlock, isPro } = props;
+		const { isOpen, onClose, onSelectBlock, isPro, source } = props;
 		const [ searchTerm, setSearchTerm ] = useState( '' );
 		const [ activeCat, setActiveCat ] = useState( 'All' );
 
@@ -116,17 +204,18 @@
 					{ name: 'gridmaster/post-author', title: __( 'Post Author', 'ajax-filter-posts' ), icon: 'admin-users', desc: __( 'Author name and byline', 'ajax-filter-posts' ), attrs: {} },
 					{ name: 'gridmaster/author-avatar', title: __( 'Author Avatar', 'ajax-filter-posts' ), icon: 'admin-users', desc: __( 'Author Gravatar photo with link', 'ajax-filter-posts' ), attrs: {} },
 					{ name: 'gridmaster/post-terms', title: __( 'Categories & Terms', 'ajax-filter-posts' ), icon: 'tag', desc: __( 'Display assigned taxonomy terms', 'ajax-filter-posts' ), attrs: { taxonomy: 'category' } },
-					{ name: 'gridmaster/post-meta', title: __( 'Custom Field / Meta', 'ajax-filter-posts' ), icon: 'admin-generic', desc: __( 'Custom post meta field value', 'ajax-filter-posts' ), attrs: {} },
+					{ name: 'gridmaster/post-meta', title: __( 'Custom Field / Meta', 'ajax-filter-posts' ), icon: 'admin-generic', desc: __( 'Published typed value or legacy custom field', 'ajax-filter-posts' ), isPro: false, attrs: { fieldId: '' } },
 					{ name: 'gridmaster/comments-count', title: __( 'Comments Count', 'ajax-filter-posts' ), icon: 'admin-comments', desc: __( 'Number of comments on the post', 'ajax-filter-posts' ), attrs: {} },
 				],
 			},
 			{
 				title: __( 'Media & Badges', 'ajax-filter-posts' ),
 				blocks: [
+					{ name: 'gridmaster/featured-image', title: __( 'Featured Image', 'ajax-filter-posts' ), icon: 'format-image', desc: __( 'Featured image or a public custom image field', 'ajax-filter-posts' ), isPro: false, attrs: { size: 'medium_large', fieldId: '' } },
 					{ name: 'gridmaster-pro/card-video', title: __( 'Card Video Player (Pro)', 'ajax-filter-posts' ), icon: 'video-alt2', desc: __( 'Inline video player or preview on click/hover/loop', 'ajax-filter-posts' ), isPro: true, attrs: {} },
 					{ name: 'gridmaster-pro/video-lightbox', title: __( 'Video Lightbox (Pro)', 'ajax-filter-posts' ), icon: 'video-alt3', desc: __( 'Video play button with modal popup', 'ajax-filter-posts' ), isPro: true, attrs: {} },
 					{ name: 'gridmaster/post-format-icon', title: __( 'Post Format Icon', 'ajax-filter-posts' ), icon: 'video-alt3', desc: __( 'Dynamic icon for video, audio, or gallery formats', 'ajax-filter-posts' ), attrs: {} },
-					{ name: 'gridmaster/badge', title: __( 'Custom Badge', 'ajax-filter-posts' ), icon: 'tag', desc: __( 'Static or meta-driven custom badge', 'ajax-filter-posts' ), attrs: {} },
+					{ name: 'gridmaster/badge', title: __( 'Custom Badge', 'ajax-filter-posts' ), icon: 'tag', desc: __( 'Static, published field or legacy meta badge', 'ajax-filter-posts' ), isPro: false, attrs: { fieldId: '' } },
 				],
 			},
 			{
@@ -216,6 +305,7 @@
 			.filter( ( cat ) => activeCat === 'All' || cat.title === activeCat )
 			.map( ( cat ) => {
 				const matching = ( cat.blocks || [] ).filter( ( b ) => {
+					if ( source && ! sourceSupportsBlock( source, b ) ) return false;
 					if ( ! lowerSearch ) return true;
 					return (
 						( b.title && b.title.toLowerCase().includes( lowerSearch ) ) ||
@@ -2019,6 +2109,7 @@
 	 */
 	function CardCanvasStage( props ) {
 		const { isPro, customCss, showToast, config } = props;
+		const source = sourceForConfig( config || {}, initData.metadata || {} );
 		const { insertBlock, replaceInnerBlocks, updateBlockAttributes } = useDispatch( 'core/block-editor' );
 		const registry = wp.data.useRegistry();
 		const paperRef = useRef( null );
@@ -2246,6 +2337,7 @@
 							isSmall: true,
 							onClick: () => addBlock( 'gridmaster-pro/product-price', {} ),
 							className: 'gm-quick-add-btn gm-quick-woo-btn' + ( config?.query?.post_type === 'product' ? ' is-woo-active' : '' ),
+							disabled: ! sourceSupportsBlock( source, { name: 'gridmaster-pro/product-price' } ),
 						},
 						'+ ' + __( 'Price', 'ajax-filter-posts' )
 					),
@@ -2256,6 +2348,7 @@
 							isSmall: true,
 							onClick: () => addBlock( 'gridmaster-pro/add-to-cart', { buttonText: __( 'Add to Cart', 'ajax-filter-posts' ) } ),
 							className: 'gm-quick-add-btn gm-quick-woo-btn' + ( config?.query?.post_type === 'product' ? ' is-woo-active' : '' ),
+							disabled: ! sourceSupportsBlock( source, { name: 'gridmaster-pro/add-to-cart' } ),
 						},
 						'+ ' + __( 'Add to Cart', 'ajax-filter-posts' )
 					)
@@ -2283,6 +2376,7 @@
 							onClose: () => setIsMoreOpen( false ),
 							onSelectBlock: addBlock,
 							isPro: isPro,
+							source: source,
 						} )
 				),
 				el(
@@ -2664,6 +2758,7 @@
 		if ( ! window.jQuery && window.parent && window.parent.jQuery ) {
 			window.jQuery = window.$ = window.parent.jQuery;
 		}
+		(${previewCommerceGuard.toString()})();
 		window.__gm_preview_data = ${scriptJson( previewData )};
 		window.gridmasterV2 = ${scriptJson( previewRuntime )};
 	</script>
@@ -2732,6 +2827,7 @@
 		if ( ! window.jQuery && window.opener && window.opener.jQuery ) {
 			window.jQuery = window.$ = window.opener.jQuery;
 		}
+		(${previewCommerceGuard.toString()})();
 		window.__gm_preview_data = ${scriptJson( previewData )};
 		window.gridmasterV2 = ${scriptJson( previewRuntime )};
 	</script>
@@ -2851,11 +2947,145 @@
 		);
 	}
 
+	function PublishedFieldsPanel( { config, setConfig } ) {
+		const items = Array.isArray( config.dynamic_fields?.items ) ? config.dynamic_fields.items : [];
+		const [ draft, setDraft ] = useState( null );
+		const [ choicesText, setChoicesText ] = useState( '' );
+		const [ error, setError ] = useState( '' );
+		const [ busy, setBusy ] = useState( false );
+		const request = useRef( null );
+		const addRef = useRef( null );
+		useEffect( () => () => request.current?.abort(), [] );
+		const close = () => { request.current?.abort(); setBusy( false ); setDraft( null ); setError( '' ); addRef.current?.focus(); };
+		const edit = ( field ) => {
+			setError( '' );
+			setDraft( { ...field } );
+			setChoicesText( Object.entries( field.choices || {} ).map( ( [ value, label ] ) => value + '|' + label ).join( '\n' ) );
+		};
+		const publish = async () => {
+			setError( '' );
+			let candidate = { ...draft, public: true };
+			if ( candidate.type === 'choice' && candidate.provider !== 'acf' ) {
+				const pairs = choicesText.split( /\r?\n/ ).filter( ( line ) => line.trim() ).map( ( line ) => { const split = line.indexOf( '|' ); return split < 0 ? [ line.trim(), line.trim() ] : [ line.slice( 0, split ).trim(), line.slice( split + 1 ).trim() ]; } );
+				if ( pairs.length > 100 || new Set( pairs.map( ( pair ) => pair[ 0 ] ) ).size !== pairs.length ) { setError( __( 'Use at most 100 choices with unique values.', 'ajax-filter-posts' ) ); return; }
+				candidate.choices = Object.fromEntries( pairs );
+			}
+			const nextItems = items.some( ( item ) => item.id === candidate.id ) ? items.map( ( item ) => item.id === candidate.id ? candidate : item ) : [ ...items, candidate ];
+			const container = { ...( config.dynamic_fields || {} ), schema_version: 1, items: nextItems };
+			request.current?.abort();
+			const controller = new AbortController(); request.current = controller;
+			setBusy( true );
+			try {
+				const validation = await fetch( initData.restUrl + 'fields/validate', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': initData.nonce }, body: JSON.stringify( { config: { dynamic_fields: container } } ), signal: controller.signal } ).then( readApiResponse );
+				if ( controller.signal.aborted ) return;
+				const resolved = validation.fields.find( ( field ) => field.id === candidate.id );
+				if ( resolved?.available === false ) throw new Error( resolved.message );
+				setConfig( ( prev ) => ( { ...prev, dynamic_fields: { ...( prev.dynamic_fields || {} ), ...container } } ) );
+				close();
+			} catch ( failure ) { if ( ! controller.signal.aborted ) setError( failure.message ); }
+			finally { if ( ! controller.signal.aborted ) setBusy( false ); }
+		};
+		const change = ( key, value ) => setDraft( ( prev ) => ( { ...prev, [ key ]: value } ) );
+		if ( Object.prototype.hasOwnProperty.call( config, 'dynamic_fields' ) && ( config.dynamic_fields?.schema_version !== 1 || ! Array.isArray( config.dynamic_fields?.items ) || ! items.every( ( field ) => field && typeof field.id === 'string' ) ) ) {
+			return el( 'section', { className: 'gm-settings-card' }, el( Notice, { status: 'warning', isDismissible: false }, __( 'The saved field schema is unavailable in this version. Its configuration is retained; restore its provider or a compatible GridMaster version before editing.', 'ajax-filter-posts' ) ) );
+		}
+		return el( 'section', { className: 'gm-settings-card' },
+			el( 'h3', { className: 'gm-card-heading' }, __( 'Published fields', 'ajax-filter-posts' ) ),
+			el( 'p', null, __( 'Choose fields safe to display in this grid. Select them in the Custom Field, Image or Badge card settings.', 'ajax-filter-posts' ) ),
+			items.length === 0 && el( 'p', null, __( 'No fields published. Existing raw-key cards keep their settings.', 'ajax-filter-posts' ) ),
+			items.map( ( field ) => el( 'div', { key: field.id, className: 'gm-tab-action-bar', style: { flexWrap: 'wrap', gap: '8px' } },
+				el( 'strong', null, field.label || field.id ),
+				el( 'span', null, field.type ),
+				el( Button, { variant: 'secondary', disabled: busy, onClick: () => edit( field ) }, __( 'Edit field', 'ajax-filter-posts' ) ),
+				el( Button, { variant: 'tertiary', isDestructive: true, disabled: busy, onClick: () => {
+					setConfig( ( prev ) => ( { ...prev, dynamic_fields: { ...prev.dynamic_fields, items: prev.dynamic_fields.items.filter( ( item ) => item.id !== field.id ) } } ) );
+					if ( draft?.id === field.id ) close(); else addRef.current?.focus();
+				} }, __( 'Unpublish field', 'ajax-filter-posts' ) ) ) ),
+			el( Button, { ref: addRef, variant: 'secondary', disabled: busy || items.length >= 50, onClick: () => {
+				let index = 1; while ( items.some( ( item ) => item.id === 'field-' + index ) ) index++;
+				edit( { id: 'field-' + index, provider: 'native', storage_key: '', label: '', type: 'text', decimals: 0, fallback: '', storage_format: 'Y-m-d', display_format: 'Y-m-d' } );
+			} }, __( 'Add published field', 'ajax-filter-posts' ) ),
+			draft && el( 'div', { className: 'gm-published-field-form', style: { marginTop: '16px' }, 'aria-busy': busy },
+				el( TextControl, { label: __( 'Field label', 'ajax-filter-posts' ), value: draft.label || '', disabled: busy, onChange: ( value ) => change( 'label', value ) } ),
+				el( SelectControl, { label: __( 'Field provider', 'ajax-filter-posts' ), value: draft.provider || 'native', disabled: busy, options: [ { label: __( 'Native custom field', 'ajax-filter-posts' ), value: 'native' }, { label: __( 'Advanced Custom Fields (ACF)', 'ajax-filter-posts' ), value: 'acf' } ], onChange: ( value ) => change( 'provider', value ) } ),
+				draft.provider === 'acf' && el( TextControl, { label: __( 'ACF field key', 'ajax-filter-posts' ), value: draft.acf_field_key || '', disabled: busy, help: __( 'Use the field_… identifier. Its public storage name must match the storage key below. Only post-backed scalar and image fields are supported.', 'ajax-filter-posts' ), onChange: ( value ) => change( 'acf_field_key', value ) } ),
+				el( TextControl, { label: __( 'Public storage key', 'ajax-filter-posts' ), value: draft.storage_key || '', disabled: busy, help: __( 'Use the lowercase field key. Internal keys beginning with an underscore are unavailable.', 'ajax-filter-posts' ), onChange: ( value ) => change( 'storage_key', value ) } ),
+				el( SelectControl, { label: __( 'Value type', 'ajax-filter-posts' ), value: draft.type, disabled: busy, options: [ [ 'text', __( 'Text', 'ajax-filter-posts' ) ], [ 'number', __( 'Number', 'ajax-filter-posts' ) ], [ 'boolean', __( 'Yes / No', 'ajax-filter-posts' ) ], [ 'choice', __( 'Single choice', 'ajax-filter-posts' ) ], [ 'date', __( 'Date', 'ajax-filter-posts' ) ], [ 'image', __( 'Image', 'ajax-filter-posts' ) ] ].map( ( [ value, label ] ) => ( { value, label } ) ), onChange: ( value ) => change( 'type', value ) } ),
+				draft.type === 'number' && el( RangeControl, { label: __( 'Decimal places', 'ajax-filter-posts' ), min: 0, max: 8, value: draft.decimals || 0, disabled: busy, onChange: ( value ) => change( 'decimals', value ) } ),
+				draft.type === 'choice' && draft.provider !== 'acf' && el( TextareaControl, { label: __( 'Choices', 'ajax-filter-posts' ), help: __( 'One stored-value|label per line. Only scalar storage is supported.', 'ajax-filter-posts' ), value: choicesText, disabled: busy, onChange: setChoicesText } ),
+				draft.type === 'date' && el( Fragment, null,
+					el( SelectControl, { label: __( 'Stored date format', 'ajax-filter-posts' ), value: draft.provider === 'acf' ? 'Ymd' : ( draft.storage_format || 'Y-m-d' ), disabled: busy || draft.provider === 'acf', options: [ { label: 'YYYY-MM-DD', value: 'Y-m-d' }, { label: 'YYYYMMDD', value: 'Ymd' } ], onChange: ( value ) => change( 'storage_format', value ) } ),
+					el( SelectControl, { label: __( 'Display date format', 'ajax-filter-posts' ), value: draft.display_format || 'Y-m-d', disabled: busy, options: [ 'Y-m-d', 'j F Y', 'F j, Y', 'd/m/Y', 'm/d/Y' ].map( ( value ) => ( { label: value, value } ) ), onChange: ( value ) => change( 'display_format', value ) } ) ),
+				draft.type !== 'image' && el( TextControl, { label: __( 'Missing value fallback', 'ajax-filter-posts' ), value: draft.fallback || '', disabled: busy, help: __( 'Used only when the field is missing. Zero and No remain visible.', 'ajax-filter-posts' ), onChange: ( value ) => change( 'fallback', value ) } ),
+				error && el( Notice, { status: 'error', isDismissible: false }, error ),
+				el( 'div', { className: 'gm-tab-action-bar', style: { gap: '8px' } },
+					el( Button, { variant: 'primary', disabled: busy, onClick: publish }, busy ? __( 'Validating…', 'ajax-filter-posts' ) : __( 'Publish field to this grid', 'ajax-filter-posts' ) ),
+					el( Button, { variant: 'secondary', onClick: close }, __( 'Cancel field changes', 'ajax-filter-posts' ) ) ) ) );
+	}
+
+	function SourcePicker( { config, setConfig, metadata, blocks, title } ) {
+		const current = sourceForConfig( config, metadata );
+		const [ pendingId, setPendingId ] = useState( '' );
+		const [ backupError, setBackupError ] = useState( '' );
+		const sources = metadata.sources || [];
+		const target = sources.find( ( item ) => item.id === pendingId );
+		const issues = sourceChangeIssues( config, blocks, current, metadata );
+		const close = () => { setPendingId( '' ); setBackupError( '' ); };
+		const downloadOriginal = () => {
+			let url;
+			try {
+				const payload = { format: 'gridmaster-grid-v2', schema_version: 2, grid: { title, config, block_content: serialize( blocks ) } };
+				url = URL.createObjectURL( new Blob( [ JSON.stringify( payload, null, 2 ) ], { type: 'application/json' } ) );
+				const link = document.createElement( 'a' );
+				link.href = url;
+				link.download = 'gridmaster-source-backup.json';
+				document.body.appendChild( link );
+				try { link.click(); } finally { link.remove(); }
+				setBackupError( '' );
+			} catch ( error ) {
+				setBackupError( __( 'Could not prepare the backup. Keep the current source and retry.', 'ajax-filter-posts' ) );
+			} finally {
+				if ( url ) setTimeout( () => URL.revokeObjectURL( url ), 1000 );
+			}
+		};
+		return el( Fragment, null,
+			sources.length > 0 ? el( SelectControl, {
+				label: __( 'Content source', 'ajax-filter-posts' ), value: current.id,
+				options: [ ...( sources.some( ( item ) => item.id === current.id ) ? [] : [ { label: current.label, value: current.id, disabled: true } ] ),
+					...sources.map( ( item ) => ( { label: item.label + ( item.available ? '' : ' — ' + item.message ), value: item.id, disabled: ! item.available } ) ) ],
+				onChange: ( id ) => { if ( id !== current.id || ! Object.prototype.hasOwnProperty.call( config, 'source' ) ) setPendingId( id ); },
+				help: __( 'Choose content here; keep card design and layout in their existing tabs. Existing grids keep their current query until you change the source.', 'ajax-filter-posts' ),
+			} ) : el( Notice, { status: 'warning', isDismissible: false }, __( 'Source information is unavailable. Reload the Builder before changing sources.', 'ajax-filter-posts' ) ),
+			! current.available && el( Notice, { status: 'warning', isDismissible: false }, current.message ),
+			issues.length > 0 && el( Notice, { status: 'warning', isDismissible: false },
+				el( 'p', null, __( 'Saved controls need attention. Settings are retained; incompatible queries cannot render until corrected.', 'ajax-filter-posts' ) ),
+				el( 'ul', null, issues.map( ( issue ) => el( 'li', { key: issue }, issue ) ) ) ),
+			target && el( Modal, { title: __( 'Review content source change', 'ajax-filter-posts' ), onRequestClose: close },
+				el( 'p', null, sprintf( __( 'Switch to %s? Only the source identity and required post types will change. Other settings and card elements stay in your draft.', 'ajax-filter-posts' ), target.label ) ),
+				el( 'p', null, __( 'Unavailable controls remain visible for review. Remove or adjust them explicitly, or restore their provider before publishing.', 'ajax-filter-posts' ) ),
+				el( 'ul', null, sourceChangeIssues( config, blocks, target, metadata ).map( ( issue ) => el( 'li', { key: issue }, issue ) ) ),
+				backupError && el( Notice, { status: 'error', isDismissible: false }, backupError ),
+				el( 'div', { className: 'gm-tab-action-bar', style: { flexWrap: 'wrap', gap: '8px' } },
+					el( Button, { variant: 'secondary', onClick: close }, __( 'Keep current source', 'ajax-filter-posts' ) ),
+					el( Button, { variant: 'secondary', onClick: downloadOriginal }, __( 'Download original draft', 'ajax-filter-posts' ) ),
+					el( Button, { variant: 'primary', disabled: ! target.available, onClick: () => {
+						setConfig( ( prev ) => {
+							const query = { ...( prev.query || {} ) };
+							const types = Array.isArray( query.post_type ) ? query.post_type : String( query.post_type || 'post' ).split( ',' ).map( ( type ) => type.trim() );
+							if ( target.post_types.length && types.some( ( type ) => ! target.post_types.includes( type ) ) ) query.post_type = target.post_types[ 0 ];
+							return { ...prev, query, source: { id: target.id, schema_version: target.schema_version } };
+						} );
+						close();
+					} }, __( 'Change draft source', 'ajax-filter-posts' ) ) ) ) );
+	}
+
 	/**
 	 * Content Tab: Query settings divided into clean logical cards.
 	 */
 	function ContentTab( props ) {
-		const { config, updateConfigSection, metadata, isPro } = props;
+		const { config, setConfig, blocks, title, updateConfigSection, metadata, isPro } = props;
+		const source = sourceForConfig( config, metadata );
+		const postTypes = ( metadata.post_types || [] ).filter( ( type ) => ! source.post_types.length || source.post_types.includes( type.name ) );
 		const clauses = Array.isArray( config.query?.tax_query ) ? config.query.tax_query : [];
 		const metaClauses = Array.isArray( config.query?.meta_query ) ? config.query.meta_query : [];
 		const clause = clauses[ 0 ] || {};
@@ -2899,14 +3129,15 @@
 		return el(
 			'div',
 			{ className: 'gm-tab-panel-container' },
-			el(
+						el(
 				'div',
 				{ className: 'gm-settings-card' },
 				el( 'h3', { className: 'gm-card-heading' }, el( 'span', { className: 'dashicons dashicons-database' } ), ' ' + __( 'Source', 'ajax-filter-posts' ) ),
+				el( SourcePicker, { config, setConfig, metadata, blocks, title } ),
 				el( SelectControl, {
 					label: __( 'Primary Post Type', 'ajax-filter-posts' ),
 					value: Array.isArray( config.query?.post_type ) ? ( config.query.post_type[ 0 ] || 'post' ) : ( config.query?.post_type || 'post' ),
-					options: ( metadata.post_types || [] ).map( ( pt ) => ( { label: pt.label, value: pt.name } ) ),
+					options: postTypes.map( ( pt ) => ( { label: pt.label, value: pt.name } ) ),
 					onChange: ( val ) => {
 						const currentArr = Array.isArray( config.query?.post_type ) ? config.query.post_type : [];
 						if ( currentArr.length > 1 ) {
@@ -2918,7 +3149,7 @@
 					},
 					help: __( 'Select the primary WordPress post type to display.', 'ajax-filter-posts' ),
 				} ),
-				( metadata.post_types || [] ).length > 1 &&
+				postTypes.length > 1 &&
 					el(
 						'div',
 						{ style: { marginBottom: '14px' } },
@@ -2926,7 +3157,7 @@
 						el(
 							'div',
 							{ style: { display: 'flex', flexWrap: 'wrap', gap: '12px' } },
-							( metadata.post_types || [] ).map( ( pt ) => {
+							postTypes.map( ( pt ) => {
 								const activeList = Array.isArray( config.query?.post_type )
 									? config.query.post_type
 									: [ config.query?.post_type || 'post' ];
@@ -2957,6 +3188,7 @@
 					help: __( 'Number of posts to query and display per page.', 'ajax-filter-posts' ),
 				} )
 			),
+			el( PublishedFieldsPanel, { config, setConfig } ),
 			el(
 				'div',
 				{ className: 'gm-settings-card' },
@@ -3019,7 +3251,7 @@
 					disabled: selectedTerms.length > 0,
 					options: [
 						{ label: __( 'All (No initial filter)', 'ajax-filter-posts' ), value: '' },
-						...( metadata.taxonomies || [] ).map( ( t ) => ( { label: t.label, value: t.name } ) ),
+						...taxonomyChoices( config, metadata, taxonomy ),
 					],
 					onChange: ( val ) => { setTaxonomy( val ); setTermSearch( '' ); },
 					help: selectedTerms.length ? __( 'Remove selected terms before changing the source.', 'ajax-filter-posts' ) : undefined,
@@ -3156,6 +3388,7 @@
 				'div',
 				{ className: 'gm-settings-card' },
 				el( 'h3', { className: 'gm-card-heading' }, el( 'span', { className: 'dashicons dashicons-sort' } ), ' ' + __( 'Ordering', 'ajax-filter-posts' ) ),
+				el( SelectControl, { label: __( 'Sort by published field (Pro)', 'ajax-filter-posts' ), value: config.query?.field_sort || '', options: publishedFieldChoices( config, config.query?.field_sort, [ 'text', 'number', 'boolean', 'choice', 'date' ] ), disabled: ! isPro, help: __( 'Uses stored values and excludes posts without the field. Default ordering remains below when no field is selected.', 'ajax-filter-posts' ), onChange: ( value ) => updateConfigSection( 'query', 'field_sort', value ) } ),
 				el( SelectControl, {
 					label: __( 'Order By', 'ajax-filter-posts' ),
 					value: config.query?.orderby || 'date',
@@ -3170,7 +3403,7 @@
 						{ label: __( 'WooCommerce: Best Selling (Popularity)', 'ajax-filter-posts' ), value: 'popularity' },
 						{ label: __( 'WooCommerce: Average Rating', 'ajax-filter-posts' ), value: 'rating' },
 						{ label: __( 'WooCommerce: SKU', 'ajax-filter-posts' ), value: 'sku' },
-					],
+					].filter( ( option ) => ! [ 'price', 'price-desc', 'popularity', 'rating', 'sku' ].includes( option.value ) || ( source.available && source.capabilities.includes( 'woo-query' ) ) || config.query?.orderby === option.value ),
 					onChange: ( val ) => updateConfigSection( 'query', 'orderby', val ),
 				} ),
 				el( SelectControl, {
@@ -3183,7 +3416,7 @@
 					onChange: ( val ) => updateConfigSection( 'query', 'order', val ),
 				} )
 			),
-			config.query?.post_type === 'product' &&
+		( source.id === 'woocommerce/products' || config.query?.post_type === 'product' || config.query?.hide_out_of_stock || config.query?.search_by_sku || ( config.query?.product_source && config.query.product_source !== 'all' ) ) &&
 				el(
 					'div',
 					{ className: 'gm-settings-card' },
@@ -3193,8 +3426,18 @@
 						el( 'span', { className: 'dashicons dashicons-cart' } ),
 						' ' + __( 'WooCommerce Product Query Settings', 'ajax-filter-posts' )
 					),
+					! source.capabilities.includes( 'woo-query' ) && el( Notice, { status: 'info', isDismissible: false }, __( 'Advanced product queries require GridMaster Pro and the WooCommerce content source. Saved values are retained.', 'ajax-filter-posts' ) ),
+					el( SelectControl, {
+						label: __( 'Attribute and price matching', 'ajax-filter-posts' ), value: config.query?.product_matching || 'parent',
+						disabled: ! source.capabilities.includes( 'woo-variation-match' ) && config.query?.product_matching !== 'variation',
+						options: [ { label: __( 'Parent product (legacy)', 'ajax-filter-posts' ), value: 'parent' }, { label: __( 'One available variation (Pro)', 'ajax-filter-posts' ), value: 'variation', disabled: ! source.capabilities.includes( 'woo-variation-match' ) } ],
+						help: config.query?.product_matching === 'variation' ? __( 'Native Woo product queries only: up to eight global attributes. Match one in-stock or backorder child; show its price, image and selection link. Prices are stored amounts; tax/currency conversions need a compatible adapter.', 'ajax-filter-posts' ) : __( 'Attributes match parent associations. Prices are product-wide; confirm available combinations on the product page.', 'ajax-filter-posts' ),
+						onChange: ( value ) => updateConfigSection( 'query', 'product_matching', value ),
+					} ),
+					el( SelectControl, { label: __( 'Product visibility', 'ajax-filter-posts' ), value: config.query?.product_visibility || 'catalog', options: [ { label: __( 'Catalogue products', 'ajax-filter-posts' ), value: 'catalog' }, { label: __( 'Search products', 'ajax-filter-posts' ), value: 'search' } ], help: __( 'Visitor search narrows this visibility selection. WooCommerce’s hide-out-of-stock setting is respected.', 'ajax-filter-posts' ), onChange: ( value ) => updateConfigSection( 'query', 'product_visibility', value ) } ),
 					el( SelectControl, {
 						label: __( 'Product Filter Preset', 'ajax-filter-posts' ),
+						disabled: ( ! source.available || ! source.capabilities.includes( 'woo-query' ) ) && ( ! config.query?.product_source || config.query.product_source === 'all' ),
 						value: config.query?.product_source || 'all',
 						options: [
 							{ label: __( 'All Products', 'ajax-filter-posts' ), value: 'all' },
@@ -3204,16 +3447,18 @@
 							{ label: __( 'Top Rated Products', 'ajax-filter-posts' ), value: 'top_rated' },
 							{ label: __( 'In-Stock Products Only', 'ajax-filter-posts' ), value: 'in_stock' },
 							{ label: __( 'User Wishlist / Saved Products', 'ajax-filter-posts' ), value: 'wishlist' },
-						],
+						].filter( ( option ) => option.value === 'all' || source.capabilities.includes( 'woo-query' ) || config.query?.product_source === option.value ),
 						onChange: ( val ) => updateConfigSection( 'query', 'product_source', val ),
 					} ),
 					el( ToggleControl, {
 						label: __( 'Hide Out-of-Stock Products', 'ajax-filter-posts' ),
+						disabled: ( ! source.available || ! source.capabilities.includes( 'woo-query' ) ) && ! config.query?.hide_out_of_stock,
 						checked: !! config.query?.hide_out_of_stock,
 						onChange: ( val ) => updateConfigSection( 'query', 'hide_out_of_stock', val ),
 					} ),
 					el( ToggleControl, {
 						label: __( 'Search by Product SKU', 'ajax-filter-posts' ),
+						disabled: ( ! source.available || ! source.capabilities.includes( 'woo-query' ) ) && ! config.query?.search_by_sku,
 						checked: !! config.query?.search_by_sku,
 						onChange: ( val ) => updateConfigSection( 'query', 'search_by_sku', val ),
 						help: __( 'Allow visitor search bars to match product SKUs in addition to titles and descriptions.', 'ajax-filter-posts' ),
@@ -3227,6 +3472,7 @@
 	 */
 	function FiltersTab( props ) {
 		const { config, setConfig, metadata, isPro } = props;
+		const source = sourceForConfig( config, metadata );
 		const [ expandedIdx, setExpandedIdx ] = useState( 0 );
 		const [ showAddPopover, setShowAddPopover ] = useState( false );
 		const addBtnRef = useRef( null );
@@ -3234,9 +3480,10 @@
 		const facets = config.facets || [];
 
 		const addFacet = ( type ) => {
+			if ( ! sourceSupportsFacet( source, type ) ) return;
 			setConfig( ( prev ) => {
 				const current = prev.facets ? [ ...prev.facets ] : [];
-				const defaultTax = metadata.taxonomies?.[ 0 ]?.name || 'category';
+				const defaultTax = taxonomyChoices( prev, metadata )[ 0 ]?.value || 'category';
 				const defaultHeadingMap = {
 					search: '',
 					'date-range': __( 'Filter by Date', 'ajax-filter-posts' ),
@@ -3318,6 +3565,10 @@
 			setConfig( ( prev ) => {
 				const current = [ ...prev.facets ];
 				current[ index ] = { ...current[ index ], [ key ]: val };
+				if ( key === 'field_id' ) {
+					const field = ( prev.dynamic_fields?.items || [] ).find( ( item ) => item.id === val );
+					if ( field && [ 'boolean', 'choice' ].includes( field.type ) && ! [ 'select', 'radio', 'checkbox' ].includes( current[ index ].control_type ) ) current[ index ].control_type = 'select';
+				}
 				return { ...prev, facets: current };
 			} );
 		};
@@ -3377,7 +3628,8 @@
 											key: f.id,
 											type: 'button',
 											className: 'gm-facet-picker-item' + ( f.isPro ? ' is-pro' : '' ),
-											disabled: f.isPro && ! isPro,
+											disabled: ( f.isPro && ! isPro ) || ! sourceSupportsFacet( source, f.id ),
+											title: sourceSupportsFacet( source, f.id ) ? undefined : __( 'Requires a compatible content source or provider.', 'ajax-filter-posts' ),
 											onClick: () => addFacet( f.id ),
 										},
 										el( 'span', { className: 'dashicons dashicons-' + f.icon } ),
@@ -3449,6 +3701,7 @@
 								el(
 									'div',
 									{ className: 'gm-facet-detail-body' },
+									! sourceSupportsFacet( source, facet.type || 'taxonomy-tabs' ) && el( Notice, { status: 'warning', isDismissible: false }, __( 'This saved filter is unavailable for the current source or provider. Restore its provider or remove it explicitly; its settings are retained.', 'ajax-filter-posts' ) ),
 									( facet.type.startsWith( 'taxonomy' ) || facet.type === 'multi-select' || facet.type === 'woo-attribute-swatches' ) &&
 										el(
 											Fragment,
@@ -3456,7 +3709,7 @@
 											el( SelectControl, {
 												label: __( 'Taxonomy / Attribute Source', 'ajax-filter-posts' ),
 												value: facet.taxonomy || 'category',
-												options: ( metadata.taxonomies || [] ).map( ( t ) => ( { label: t.label + ' (' + t.name + ')', value: t.name } ) ),
+												options: taxonomyChoices( config, metadata, facet.taxonomy || 'category' ),
 												onChange: ( val ) => updateFacet( idx, 'taxonomy', val ),
 											} ),
 											isPro &&
@@ -3474,8 +3727,10 @@
 									} ),
 									facet.type === 'meta-filter' &&
 										el( Fragment, null,
-											el( TextControl, {
+											el( SelectControl, { label: __( 'Published filter field', 'ajax-filter-posts' ), value: facet.field_id || '', options: publishedFieldChoices( config, facet.field_id, [ 'text', 'number', 'boolean', 'choice' ] ), help: __( 'Complex and date storage are unavailable for these filter controls.', 'ajax-filter-posts' ), onChange: ( value ) => updateFacet( idx, 'field_id', value ) } ),
+										! facet.field_id && el( TextControl, {
 												label: __( 'Post Meta Key', 'ajax-filter-posts' ),
+												help: __( 'Use a public field key. Internal fields cannot be exposed as filters.', 'ajax-filter-posts' ),
 												value: facet.meta_key || '',
 												placeholder: 'e.g. event_city',
 												onChange: ( val ) => updateFacet( idx, 'meta_key', val ),
@@ -3494,7 +3749,7 @@
 													updateFacet( idx, 'compare', val === 'text' ? 'LIKE' : val === 'checkbox' ? 'IN' : '=' );
 												},
 											} ),
-											( ! facet.control_type || facet.control_type === 'text' ) && el( SelectControl, {
+											! facet.field_id && ( ! facet.control_type || facet.control_type === 'text' ) && el( SelectControl, {
 												label: __( 'Match Mode', 'ajax-filter-posts' ),
 												value: facet.compare || 'LIKE',
 												options: [
@@ -3503,7 +3758,7 @@
 												],
 												onChange: ( val ) => updateFacet( idx, 'compare', val ),
 											} ),
-											[ 'select', 'checkbox', 'radio' ].includes( facet.control_type ) && el( Fragment, null,
+											! facet.field_id && [ 'select', 'checkbox', 'radio' ].includes( facet.control_type ) && el( Fragment, null,
 												el( SelectControl, {
 													label: __( 'Option Source', 'ajax-filter-posts' ),
 													value: facet.option_source || 'auto',
@@ -3525,12 +3780,13 @@
 										el(
 											Fragment,
 											null,
-											el( TextControl, {
+											el( SelectControl, { label: __( 'Published filter field', 'ajax-filter-posts' ), value: facet.field_id || '', options: publishedFieldChoices( config, facet.field_id, [ 'number' ] ), help: __( 'Complex and date storage are unavailable for these filter controls.', 'ajax-filter-posts' ), onChange: ( value ) => updateFacet( idx, 'field_id', value ) } ),
+										! facet.field_id && el( TextControl, {
 												label: __( 'Numeric Meta Key', 'ajax-filter-posts' ),
 												value: facet.meta_key || '',
 												placeholder: 'e.g. area_sqft or year',
 												onChange: ( val ) => updateFacet( idx, 'meta_key', val ),
-												help: __( 'Auto-detects bounds from published posts in this grid’s post types if Min/Max are left blank.', 'ajax-filter-posts' ),
+												help: __( 'Use a public numeric field. Blank bounds use this grid’s saved query and other filters.', 'ajax-filter-posts' ),
 											} ),
 											el(
 												'div',
@@ -5605,6 +5861,13 @@
 		};
 
 		const applyStarterBlueprint = ( blueprint ) => {
+			if ( Object.prototype.hasOwnProperty.call( config, 'source' ) ) {
+				const blueprintSource = sourceForConfig( { query: blueprint.config.query || {} }, initData.metadata || {} );
+				if ( blueprintSource.id !== config.source?.id ) {
+					showToast( __( 'This blueprint uses a different content source. Change the source in Content, then apply the blueprint.', 'ajax-filter-posts' ), 'error', 'warning' );
+					return;
+				}
+			}
 			setConfig( ( prev ) => ( {
 				...prev,
 				query: { ...( prev.query || {} ), ...( blueprint.config.query || {} ) },
@@ -5652,7 +5915,7 @@
 			BlockEditorProvider,
 			{
 				value: blocks,
-				settings: { templateLock: blocks.length === 1 && blocks[ 0 ].name === 'gridmaster/card' ? 'all' : false },
+				settings: { gridmasterFields: config.dynamic_fields?.items || [], templateLock: blocks.length === 1 && blocks[ 0 ].name === 'gridmaster/card' ? 'all' : false },
 				onInput: ( newBlocks ) => history.setValue( newBlocks, true ),
 				onChange: ( newBlocks ) => history.setValue( newBlocks, false ),
 			},
@@ -5666,7 +5929,7 @@
 							event.preventDefault();
 							if ( event.shiftKey ) history.redo(); else history.undo();
 						}
-						if ( event.key === 'Escape' ) {
+						if ( event.key === 'Escape' && ! event.target.closest( '[role="dialog"]' ) ) {
 							setIsInspectorOpen( false );
 							setIsListViewOpen( false );
 						}
@@ -5950,6 +6213,9 @@
 					activeTab === 'content' &&
 						el( ContentTab, {
 							config: config,
+							setConfig: setConfig,
+							blocks: blocks,
+							title: title,
 							updateConfigSection: updateConfigSection,
 							metadata: metadata,
 							isPro: initData.isPro,

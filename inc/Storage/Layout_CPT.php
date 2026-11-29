@@ -26,6 +26,7 @@ class Layout_CPT {
 	 * Registers the private custom post type.
 	 */
 	public function register_post_type() {
+		require_once dirname( __DIR__ ) . '/REST/Layouts_Controller.php';
 		$labels = array(
 			'name'               => _x( 'Grid Layouts', 'post type general name', 'ajax-filter-posts' ),
 			'singular_name'      => _x( 'Grid Layout', 'post type singular name', 'ajax-filter-posts' ),
@@ -52,13 +53,18 @@ class Layout_CPT {
 			'show_in_admin_bar'   => false,
 			'show_in_rest'        => true,
 			'rest_base'           => 'gm-grid-layouts',
+			'rest_controller_class' => '\\GridMaster\\REST\\Layouts_Controller',
 			'has_archive'         => false,
 			'hierarchical'        => false,
 			'exclude_from_search' => true,
 			'rewrite'             => false,
 			'query_var'           => false,
 			'capability_type'     => 'post',
-			'map_meta_cap'        => true,
+			'map_meta_cap'        => false,
+			'capabilities'        => array_fill_keys(
+				array( 'edit_post', 'read_post', 'delete_post', 'edit_posts', 'edit_others_posts', 'publish_posts', 'read_private_posts', 'delete_posts', 'delete_private_posts', 'delete_published_posts', 'delete_others_posts', 'edit_private_posts', 'edit_published_posts', 'create_posts' ),
+				'manage_options'
+			),
 			'supports'            => array( 'title', 'editor', 'revisions' ),
 		);
 

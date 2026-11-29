@@ -2127,3 +2127,18 @@
 .gm-v2-grid .gm-term-hidden {
 	display: none !important;
 }
+.gm-v2-grid .gm-facet-count-notice,
+.gm-v2-grid .gm-facet-options-notice {
+	padding: 8px 12px;
+	margin: 8px 0;
+	border: 1px solid #e2e8f0;
+	border-radius: 6px;
+	font-size: 13px;
+	line-height: 1.5;
+	color: #475569;
+	background: #f8fafc;
+}
+.gm-v2-grid .gm-facet-count-notice[hidden],
+.gm-v2-grid .gm-facet-options-notice[hidden] {
+	display: none;
+}

@@ -34,3 +34,9 @@ Preserve `[gridmaster id="..."]`, legacy aliases, saved IDs and existing event p
 ## Priority and scope
 
 First validate existing Gutenberg + Elementor and the shared helper; then Bricks, Beaver and WPBakery. A short Divi/Breakdance/Oxygen shortcode guide and smoke suite can deliver value before native UI work. No new premium dependency is justified for a basic embed picker. A native Divi module is conditional on user interviews and measured support demand. GM-M06 owns certification, not a promise to build every missing native widget.
+
+## Implementation evidence — 2026-11-29
+
+Native Gutenberg embed components pass in an unsaved BlockEditorProvider/BlockList plus iframe fixture hosted inside GridMaster admin. This is real registered block rendering with live manager REST responses; it is not a saved post or full FSE-screen certification. Separate preview requests get distinct generated placement IDs, pending requests abort, and teardown stays scoped. Iframes without their own frontend runtime remain styled/static.
+
+Shared Elementor event/observer fixtures use synthetic host hooks on real DOM and pass idempotent registration, placement scope and removal. Elementor 4.4.2 and Beaver Lite 2.11.2.2 packages are installed but actual vendor canvases have not been exercised. Bricks/Divi/paid hosts and full responsive popup/template contexts remain untested. No package was installed or activated. See [PRD 0009](../prd/0009-host-lifecycle-and-compatibility.md) and the [execution log](15-implementation-log.md).

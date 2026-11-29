@@ -32,7 +32,10 @@ class Taxonomy_Radio implements Facet_Handler_Interface {
 			$term_args['include'] = array_values( array_filter( array_map( 'absint', $facet['include_terms'] ) ) );
 		}
 
-		$terms = get_terms( $term_args );
+		$terms = \GridMaster\Facets\Term_Options::get( $facet, $runtime_params, $term_args );
+		if ( is_wp_error( $terms ) ) {
+			return '<p class="gm-facet-options-notice" role="status">' . esc_html( $terms->get_error_message() ) . '</p>';
+		}
 
 		if ( empty( $terms ) || is_wp_error( $terms ) ) {
 			return '';
@@ -40,7 +43,7 @@ class Taxonomy_Radio implements Facet_Handler_Interface {
 
 		$active_terms = ! empty( $runtime_params['facets'][ $taxonomy ] ) ? (array) $runtime_params['facets'][ $taxonomy ] : array();
 		$active_id    = ! empty( $active_terms[0] ) ? absint( $active_terms[0] ) : 0;
-		$radio_name   = 'gm-radio-' . $grid_id . '-' . $taxonomy;
+		$radio_name   = wp_unique_id( 'gm-radio-' . $grid_id . '-' . $taxonomy . '-' );
 
 		ob_start();
 		?>

@@ -198,7 +198,7 @@ class Embed_Helper {
 		}
 
 		// Render the grid markup.
-		$rendered = Grid_Renderer::render_grid( $grid_id );
+		$rendered = Grid_Renderer::render_grid( $grid_id, array(), $args['placement'] ?? '' );
 
 		// In builder preview mode, provide an overlay container with an "Edit in GridMaster" badge for administrators.
 		if ( $is_preview ) {
@@ -229,51 +229,58 @@ class Embed_Helper {
 	 * Useful for Gutenberg iframe or headless rendering contexts.
 	 *
 	 * @param int $grid_id Grid ID.
+	 * @param string $placement_id Optional host placement identity.
 	 * @return array
 	 */
-	public static function render_with_assets( $grid_id ) {
-		global $wp_styles, $wp_scripts;
-
-		$orig_styles  = is_a( $wp_styles, 'WP_Styles' ) ? $wp_styles->queue : array();
-		$orig_scripts = is_a( $wp_scripts, 'WP_Scripts' ) ? $wp_scripts->queue : array();
-
-		// Always ensure frontend assets are registered.
-		Grid_Renderer::register_assets();
-
-		$html = self::render( $grid_id );
-
-		$new_styles = array();
-		if ( is_a( $wp_styles, 'WP_Styles' ) ) {
-			$diff = array_diff( $wp_styles->queue, $orig_styles );
-			// Also include core frontend-v2 stylesheet.
-			if ( ! in_array( 'gridmaster-frontend-v2', $diff, true ) && isset( $wp_styles->registered['gridmaster-frontend-v2'] ) ) {
-				$diff[] = 'gridmaster-frontend-v2';
-			}
-			foreach ( $diff as $handle ) {
-				if ( isset( $wp_styles->registered[ $handle ]->src ) && ! empty( $wp_styles->registered[ $handle ]->src ) ) {
-					$new_styles[] = $wp_styles->registered[ $handle ]->src;
-				}
-			}
-		}
-
-		$new_scripts = array();
-		if ( is_a( $wp_scripts, 'WP_Scripts' ) ) {
-			$diff = array_diff( $wp_scripts->queue, $orig_scripts );
-			if ( ! in_array( 'gridmaster-frontend-v2', $diff, true ) && isset( $wp_scripts->registered['gridmaster-frontend-v2'] ) ) {
-				$diff[] = 'gridmaster-frontend-v2';
-			}
-			foreach ( $diff as $handle ) {
-				if ( isset( $wp_scripts->registered[ $handle ]->src ) && ! empty( $wp_scripts->registered[ $handle ]->src ) ) {
-					$new_scripts[] = $wp_scripts->registered[ $handle ]->src;
-				}
-			}
+	public static function render_with_assets( $grid_id, $placement_id = '' ) {
+		// Capture this render's enqueues even when a previous placement queued them.
+		// Keep the native registries/localizations; restore page queues on every exit.
+		$styles = wp_styles();
+		$scripts = wp_scripts();
+		$orig_styles = $styles->queue;
+		$orig_scripts = $scripts->queue;
+		$styles->queue = array();
+		$scripts->queue = array();
+		try {
+			Grid_Renderer::register_assets();
+			$html = self::render( $grid_id, array( 'placement' => $placement_id ) );
+			$new_styles = self::asset_urls( $styles );
+			$new_scripts = self::asset_urls( $scripts );
+		} finally {
+			$styles->queue = array_values( array_unique( array_merge( $orig_styles, $styles->queue ) ) );
+			$scripts->queue = array_values( array_unique( array_merge( $orig_scripts, $scripts->queue ) ) );
 		}
 
 		return array(
 			'html'     => $html,
-			'styles'   => array_values( array_unique( $new_styles ) ),
-			'scripts'  => array_values( array_unique( $new_scripts ) ),
+			'styles'   => $new_styles,
+			'scripts'  => $new_scripts,
 			'edit_url' => self::get_edit_url( $grid_id ),
 		);
+	}
+
+	/** Resolve registered dependencies in native order; URLs are a manifest, not a script loader. */
+	private static function asset_urls( $registry ) {
+		$urls = array();
+		$seen = array();
+		$visit = static function ( $handle ) use ( &$visit, &$urls, &$seen, $registry ) {
+			if ( isset( $seen[ $handle ] ) || ! isset( $registry->registered[ $handle ] ) ) { return; }
+			$seen[ $handle ] = true;
+			$asset = $registry->registered[ $handle ];
+			foreach ( (array) $asset->deps as $dependency ) { $visit( $dependency ); }
+			if ( ! is_string( $asset->src ) || '' === $asset->src ) { return; }
+			$src = $asset->src;
+			if ( 0 === strpos( $src, '//' ) ) {
+				$src = ( is_ssl() ? 'https:' : 'http:' ) . $src;
+			} elseif ( ! preg_match( '~^https?://~i', $src ) ) {
+				$src = rtrim( $registry->base_url, '/' ) . '/' . ltrim( $src, '/' );
+			}
+			$version = null === $asset->ver ? null : ( $asset->ver ?: $registry->default_version );
+			if ( null !== $version && '' !== (string) $version ) { $src = add_query_arg( 'ver', $version, $src ); }
+			$src = esc_url_raw( $src, array( 'http', 'https' ) );
+			if ( $src ) { $urls[] = $src; }
+		};
+		foreach ( $registry->queue as $handle ) { $visit( $handle ); }
+		return array_values( array_unique( $urls ) );
 	}
 }

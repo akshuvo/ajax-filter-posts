@@ -57,6 +57,26 @@ assert( blueprints.length > 0, 'No blueprints found' );
 const registries = [ false, true ].map( ( withPro ) => ( {
 	server: serverRegistry( withPro ), editor: editorRegistry( withPro ),
 } ) );
+// Rendering-only security changes still verify every card registration touchpoint.
+const allowed = read( free, 'assets/blocks/editor.js' ).split( 'const defaultAllowedBlocks = [' )[ 1 ].split( '];' )[ 0 ];
+const proAllowed = read( pro, 'assets/js/pro-blocks-editor.js' ).split( 'const proBlocks = [' )[ 1 ].split( '];' )[ 0 ];
+const catalog = builder.slice( builder.indexOf( 'const defaultCategories' ), builder.indexOf( 'const blockMetaMap' ) );
+const metadata = builder.split( 'const blockMetaMap = {' )[ 1 ].split( '\n\t\t};' )[ 0 ];
+for ( const name of [ 'gridmaster/featured-image', 'gridmaster/post-meta', 'gridmaster/badge', 'gridmaster-pro/card-video', 'gridmaster-pro/video-lightbox', 'gridmaster-pro/product-price', 'gridmaster-pro/add-to-cart', 'gridmaster-pro/product-rating', 'gridmaster-pro/stock-status', 'gridmaster-pro/sale-countdown', 'gridmaster-pro/product-meta' ] ) {
+	const index = name.startsWith( 'gridmaster-pro/' ) ? 1 : 0;
+	assert( registries[ index ].server.blocks[ name ] && registries[ index ].editor[ name ], `${ name }: PHP/editor registration` );
+	if ( ! index ) {
+		assert.equal( registries[ index ].server.blocks[ name ].fieldId.type, 'string', `${ name }: PHP typed field reference` );
+		assert.equal( registries[ index ].editor[ name ].fieldId.type, 'string', `${ name }: editor typed field reference` );
+	}
+	assert( allowed.includes( `'${ name }'` ), `${ name }: card whitelist` );
+	if ( index ) assert( proAllowed.includes( `'${ name }'` ), `${ name }: Pro whitelist` );
+	assert( catalog.includes( `name: '${ name }'` ), `${ name }: inserter catalog` );
+	assert( metadata.includes( `'${ name }':` ), `${ name }: outline metadata` );
+}
+for ( const name of [ 'gridmaster-pro/product-price', 'gridmaster-pro/add-to-cart' ] ) assert( registries[0].server.blocks[name] && registries[0].editor[name], `${name}: Free-only registration` );
+assert( builder.includes( "addBlock( 'gridmaster/featured-image'" ) && builder.includes( 'gm-quick-video-btn' ), 'Primary image/video quick-add controls' );
+console.log( 'PASS rendering-only card changes: six registration touchpoints retained' );
 const coreDir = process.env.WP_BLOCKS_DIR || path.resolve( free, '../../../wp-includes/blocks' );
 const layoutSource = read( path.dirname( coreDir ), 'block-supports/layout.php' );
 

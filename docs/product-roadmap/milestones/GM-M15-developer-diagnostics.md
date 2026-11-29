@@ -1,9 +1,9 @@
 # GM-M15 — Developer contracts, diagnostics and portable definitions
 
-- Status: **Proposed — not implemented or verified**. Conditional/deferred slices require the funding/evidence gates below.
+- Status: **Diagnostics/current contract example/portable review locally implemented; broader SDK and separate-site certification open**. Conditional slices retain the evidence gates below.
 - Estimate: 3–6 days; excludes prerequisites and owner-review delay.
 - Complexity / risk: Medium API commitment and information-disclosure risk.
-- Authority: product owner; this document is scope for a future session, not approval to implement.
+- Authority: product owner authorized sequential implementation without per-milestone approval.
 
 ## Objective and business/customer value
 
@@ -83,3 +83,18 @@ Update owning integration/compatibility docs, supported-version/mode table, fiel
 ## Definition of done
 
 All criteria have passing automated/manual evidence for the scoped version pairs; safety, scale, accessibility and backward compatibility gates pass; docs reflect actual supported behavior; both diffs are reviewed and clean; limitations/exclusions and not-run cases are explicit. No commit/push/tag/release without separate request. A proposal or successful spike alone is not a verified production integration. [Continuous gates](README.md) apply.
+
+## Independent diagnostics slice — 2026-11-29
+
+The two-adapter SDK gate still applies to publishing new integration interfaces. Read-only support diagnostics reuse existing shared contracts and can proceed independently. [PRD 0010](../../prd/0010-read-only-site-health-diagnostics.md) implements a manager-only GridMaster section in native WordPress Site Health Info, with fourteen allowlisted version/readiness fields. It never collects saved definitions, field values, arbitrary sources, user/license identifiers, SQL or paths. Native Site Health supplies presentation/copy controls; only the GridMaster section is redacted by this contract, not the entire WordPress report.
+
+Real-core role/redaction/no-write checks pass Free/paired/reverse and native Woo modes. Current source/field APIs remain internal/provisional where documented; no claim of full GM-M15 completion, separate-site import/export certification or a third-party SDK release follows from this slice.
+
+The [current developer guide](../../developer-contracts.md) and [unchanged executable example](../../examples/post-backed-source.php) document the already implemented descriptor/query/host/context contracts. Real-core fixtures cover present/absent CPT, dormant assets, duplicate registration, publication guards and missing Free. This publishes no speculative provider interfaces. Pre-import dependency review and full separate-site portability QA remain pending.
+
+
+## Portable review slice — 2026-11-29
+
+[PRD 0011](../../prd/0011-portable-definition-review.md) adds manager-only read-only compatibility review to the existing import modal. Missing source/schema, public post type, field/facet/card and advanced query capabilities are reported before a separate Import action. Edits/close abort stale reviews; keyboard focus, mobile, file failures and honest write status pass browser tests with actual writes intercepted. Review is bounded to 5 MiB/100 entries/depth 32/1,000 inspected card blocks and filters per grid. Original programmatic import/export routes remain compatible and retain unknown premium data. Separate disposable database import/re-export passes; full separate-site agency QA remains open.
+
+Malformed entry/configuration/card data disables UI import because the older importer would skip or replace it. Availability warnings still allow preserving valid unknown definitions. The programmatic import contract remains unchanged.

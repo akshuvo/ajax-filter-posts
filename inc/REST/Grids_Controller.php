@@ -4,11 +4,13 @@ namespace GridMaster\REST;
 use GridMaster\Storage\Grid_Repository;
 use GridMaster\Engine\Query_Builder;
 use GridMaster\Engine\Grid_Renderer;
+use GridMaster\Engine\Runtime_Policy;
 use GridMaster\Migration\Legacy_Migrator;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+require_once dirname( __DIR__ ) . '/Storage/Import_Review.php';
 
 /**
  * REST API Controller for GridMaster 2.0.
@@ -33,6 +35,11 @@ class Grids_Controller extends \WP_REST_Controller {
 	 * Registers REST API routes.
 	 */
 	public function register_routes() {
+		register_rest_route( $this->namespace, '/' . $this->rest_base . '/import/validate', array(
+			'methods' => \WP_REST_Server::CREATABLE,
+			'callback' => array( $this, 'review_import' ),
+			'permission_callback' => array( $this, 'create_item_permissions_check' ),
+		) );
 		// List grids / create grid.
 		register_rest_route(
 			$this->namespace,
@@ -182,6 +189,11 @@ class Grids_Controller extends \WP_REST_Controller {
 		);
 
 		// Public taxonomies and post types helpers for builder.
+		register_rest_route( $this->namespace, '/fields/validate', array(
+			'methods' => \WP_REST_Server::CREATABLE,
+			'callback' => array( $this, 'validate_fields' ),
+			'permission_callback' => array( $this, 'get_items_permissions_check' ),
+		) );
 		register_rest_route(
 			$this->namespace,
 			'/meta-data',
@@ -481,11 +493,25 @@ class Grids_Controller extends \WP_REST_Controller {
 	}
 
 	/**
-	 * Imports one or more grids from portable JSON payloads.
+	 * Reviews a portable payload without writing grids.
 	 *
 	 * @param \WP_REST_Request $request REST request instance.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
+	public function review_import( $request ) {
+		if ( strlen( $request->get_body() ) > 5 * 1024 * 1024 ) {
+			return new \WP_Error( 'gridmaster_review_budget', __( 'Review accepts JSON up to 5 MiB.', 'ajax-filter-posts' ), array( 'status' => 400 ) );
+		}
+		$raw = $request->get_json_params();
+		if ( empty( $raw ) ) {
+			$raw = $request->get_param( 'payload' );
+			if ( is_string( $raw ) ) { $raw = strlen( $raw ) <= 5 * 1024 * 1024 ? json_decode( $raw, true, 32 ) : null; }
+		}
+		$result = \GridMaster\Storage\Import_Review::inspect( $raw );
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+	}
+
+	/** Imports portable definitions; existing programmatic contract is retained. */
 	public function import_items( $request ) {
 		$raw = $request->get_json_params();
 		if ( empty( $raw ) ) {
@@ -705,7 +731,14 @@ class Grids_Controller extends \WP_REST_Controller {
 	 * @return array Sanitized runtime parameters.
 	 */
 	private function extract_runtime_params( $request ) {
+		require_once dirname( __DIR__ ) . '/Engine/Runtime_Policy.php';
+		$valid = Runtime_Policy::validate_request( $request );
+		if ( is_wp_error( $valid ) ) {
+			return $valid;
+		}
 		$raw_facets = $request->get_param( 'facets' );
+		$language = \GridMaster\Integrations\Language_Context::resolve( $request->get_param( 'language' ) );
+		if ( is_wp_error( $language ) ) { return $language; }
 		$facets     = array();
 		if ( is_array( $raw_facets ) ) {
 			foreach ( $raw_facets as $tax => $terms ) {
@@ -778,28 +811,34 @@ class Grids_Controller extends \WP_REST_Controller {
 			if ( ! empty( $raw_context['author_id'] ) ) {
 				$context['author_id'] = absint( $raw_context['author_id'] );
 			}
-			if ( ! empty( $raw_context['search_query'] ) ) {
+			if ( isset( $raw_context['search_query'] ) && '' !== (string) $raw_context['search_query'] ) {
 				$context['search_query'] = sanitize_text_field( $raw_context['search_query'] );
+			}
+			foreach ( array( '_signature', '_expires' ) as $key ) {
+				if ( isset( $raw_context[ $key ] ) ) {
+					$context[ $key ] = sanitize_text_field( (string) $raw_context[ $key ] );
+				}
 			}
 		}
 
 		return array(
 			'paged'       => $request->get_param( 'page' ) ? absint( $request->get_param( 'page' ) ) : 1,
 			'facets'      => $facets,
-			'search'      => $request->get_param( 'search' ) ? sanitize_text_field( $request->get_param( 'search' ) ) : '',
+			'search'      => null !== $request->get_param( 'search' ) ? sanitize_text_field( $request->get_param( 'search' ) ) : '',
 			'orderby'     => $request->get_param( 'orderby' ) ? sanitize_key( $request->get_param( 'orderby' ) ) : '',
 			'min_price'   => ( '' !== $raw_min_price && null !== $raw_min_price ) ? floatval( $raw_min_price ) : '',
 			'max_price'   => ( '' !== $raw_max_price && null !== $raw_max_price ) ? floatval( $raw_max_price ) : '',
 			'min_rating'  => $request->get_param( 'min_rating' ) ? absint( $request->get_param( 'min_rating' ) ) : 0,
-			'on_sale'     => ! empty( $request->get_param( 'on_sale' ) ),
-			'in_stock'    => ! empty( $request->get_param( 'in_stock' ) ),
-			'featured'    => ! empty( $request->get_param( 'featured' ) ),
+			'on_sale'     => rest_sanitize_boolean( $request->get_param( 'on_sale' ) ),
+			'in_stock'    => rest_sanitize_boolean( $request->get_param( 'in_stock' ) ),
+			'featured'    => rest_sanitize_boolean( $request->get_param( 'featured' ) ),
 			'meta'        => $meta,
 			'meta_ranges' => $meta_ranges,
 			'date_from'   => $request->get_param( 'date_from' ) ? sanitize_text_field( $request->get_param( 'date_from' ) ) : '',
 			'date_to'     => $request->get_param( 'date_to' ) ? sanitize_text_field( $request->get_param( 'date_to' ) ) : '',
 			'bookmarks'   => $bookmarks,
 			'context'     => $context,
+			'language'    => $language,
 		);
 	}
 
@@ -814,6 +853,25 @@ class Grids_Controller extends \WP_REST_Controller {
 		}
 
 		$runtime_params = $this->extract_runtime_params( $request );
+		if ( is_wp_error( $runtime_params ) ) {
+			return $runtime_params;
+		}
+		$grid = Grid_Repository::get( $grid_id );
+		if ( ! $grid ) {
+			return new \WP_Error( 'gridmaster_not_found', __( 'Grid not found.', 'ajax-filter-posts' ), array( 'status' => 404 ) );
+		}
+		if ( 'legacy' !== $grid->migration_status ) {
+			if ( Runtime_Policy::needs_context( $grid->config ) ) {
+				$valid = Runtime_Policy::verify_context( $runtime_params['context'], $grid_id, $grid->config );
+				if ( is_wp_error( $valid ) ) {
+					return $valid;
+				}
+			}
+			$valid = Runtime_Policy::validate( $grid->config, $runtime_params );
+			if ( is_wp_error( $valid ) ) {
+				return $valid;
+			}
+		}
 
 		$html = Grid_Renderer::render_grid( $grid_id, $runtime_params );
 
@@ -828,7 +886,9 @@ class Grids_Controller extends \WP_REST_Controller {
 			$request
 		);
 
-		return rest_ensure_response( $response_data );
+		$response = rest_ensure_response( $response_data );
+		$response->header( 'Cache-Control', 'private, no-store' );
+		return $response;
 	}
 
 	/**
@@ -854,6 +914,10 @@ class Grids_Controller extends \WP_REST_Controller {
 			$block_content = Grid_Repository::default_block_content();
 		}
 
+		$valid = Runtime_Policy::validate( $config, array() );
+		if ( is_wp_error( $valid ) ) {
+			return $valid;
+		}
 		$html = Grid_Renderer::render_preview( $config, $block_content, $grid_id );
 
 		return rest_ensure_response( array(
@@ -886,6 +950,13 @@ class Grids_Controller extends \WP_REST_Controller {
 		}
 
 		$runtime_params = $this->extract_runtime_params( $request );
+		if ( is_wp_error( $runtime_params ) ) {
+			return $runtime_params;
+		}
+		$valid = Runtime_Policy::validate( $config, $runtime_params );
+		if ( is_wp_error( $valid ) ) {
+			return $valid;
+		}
 
 		$html = Grid_Renderer::render_preview( $config, $block_content, $grid_id, $runtime_params );
 
@@ -895,9 +966,18 @@ class Grids_Controller extends \WP_REST_Controller {
 		) );
 	}
 
-	/**
-	 * Returns post types and taxonomies for builder selectors.
-	 */
+	/** Validate published definitions without reading values or writing a grid. */
+	public function validate_fields( $request ) {
+		$config = $request->get_param( 'config' );
+		$fields = \GridMaster\Fields\Published_Fields::definitions( $config );
+		if ( is_wp_error( $fields ) ) {
+			$fields->add_data( array( 'status' => 400 ) );
+			return $fields;
+		}
+		return rest_ensure_response( array( 'fields' => array_values( $fields ), 'success' => true ) );
+	}
+
+	/** Returns post types and taxonomies for builder selectors. */
 	public function get_builder_metadata( $request ) {
 		$selected_taxonomy = $request->get_param( 'taxonomy' );
 		$selected_taxonomy = is_string( $selected_taxonomy ) ? sanitize_key( $selected_taxonomy ) : '';
@@ -967,6 +1047,7 @@ class Grids_Controller extends \WP_REST_Controller {
 
 		return rest_ensure_response( array(
 			'post_types'  => $formatted_pts,
+			'sources'     => \GridMaster\Sources\Source_Registry::get_all(),
 			'taxonomies'  => $formatted_tax,
 			'authors'     => $formatted_authors,
 			'pro_active'  => defined( 'GM_PRO_VERSION' ) || defined( 'GRIDMASTER_PRO_VERSION' ),
@@ -996,7 +1077,11 @@ class Grids_Controller extends \WP_REST_Controller {
 			);
 		}
 
-		$rendered_data = \GridMaster\Integrations\Embed_Helper::render_with_assets( $id );
+		$placement = $request->get_param( 'placement' );
+		if ( null !== $placement && ( ! is_string( $placement ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,80}$/D', $placement ) ) ) {
+			return new \WP_Error( 'gridmaster_invalid_placement', __( 'Invalid grid placement.', 'ajax-filter-posts' ), array( 'status' => 400 ) );
+		}
+		$rendered_data = \GridMaster\Integrations\Embed_Helper::render_with_assets( $id, $placement ?? '' );
 
 		return rest_ensure_response(
 			array(

@@ -1,6 +1,6 @@
 # Development roadmap — one authoritative plan
 
-Status: **Proposed for product owner review**, 2026-11-29. No implementation milestone was started in this task. GM-M00 research evidence is delivered, but product decisions/acceptance remain proposed. Existing historical PRDs/ADRs retain their own status; these GM-M IDs do not renumber or supersede earlier M1/M4/M5 work.
+Status: **Sequential implementation authorized**, 2026-11-29. GM-M01/02 are implemented with local evidence; wider certification remains open. The [execution log](15-implementation-log.md) owns actual commands, compatibility changes and resume state. Historical repository PRDs/ADRs retain their own status.
 
 ## Direction for the next 12–24 months
 
@@ -10,17 +10,17 @@ Execution is dependency-driven, not a promise to ship every item. First correctn
 
 ## Milestone index
 
-All statuses below are Proposed. Each linked document includes objective/value/evidence, scope/exclusions, prerequisites, architecture/code, edition ownership, functional/UX/security/performance/compatibility requirements, task IDs, acceptance, automated/manual QA, docs, estimate/risk and definition of done. Conditional items require their explicit demand/feasibility gates before implementation.
+Statuses below distinguish implementation from broader verification; remaining proposals are not release/support promises. Each linked document includes objective/value/evidence, scope/exclusions, prerequisites, architecture/code, edition ownership, functional/UX/security/performance/compatibility requirements, task IDs, acceptance, automated/manual QA, docs, estimate/risk and definition of done. Conditional items require their explicit demand/feasibility gates before implementation.
 
 | ID / milestone | Status | Prerequisites / dependencies | Estimate | Sequencing |
 | --- | --- | --- | --- | --- |
-| [GM-M00 — Discovery acceptance](milestones/GM-M00-discovery.md) | Proposed | Owner review | 1–2 review days | Research delivered; acceptance proposed |
-| [GM-M01 — Public contracts, access and instance identity](milestones/GM-M01-public-contracts-and-safety.md) | Proposed | GM-M00 approval | 8–15 days | First |
-| [GM-M02 — Bounded facet counts and query budgets](milestones/GM-M02-bounded-facet-counts.md) | Proposed | GM-M01 | 5–10 days | Second |
-| [GM-M03 — Integration manifests and source-aware builder](milestones/GM-M03-integration-readiness.md) | Proposed | GM-M01/02 | 6–10 days | Third |
-| [GM-M04 — Typed native/ACF fields](milestones/GM-M04-typed-native-acf-fields.md) | Proposed | GM-M01/02/03 | 6–10 days | Fourth |
-| [GM-M05 — WooCommerce catalogue parity](milestones/GM-M05-woocommerce-catalogue-parity.md) | Proposed | GM-M01/02/03; GM-M04 typed reuse | 7–12 days | Fifth |
-| [GM-M06 — Theme/editor certification](milestones/GM-M06-host-compatibility.md) | Proposed | GM-M01; continuous alongside first wave | 6–10 days initial tier | Continuous release gate |
+| [GM-M00 — Discovery acceptance](milestones/GM-M00-discovery.md) | Delivered | Research baseline | 1–2 review days | Implementation authorized |
+| [GM-M01 — Public contracts, access and instance identity](milestones/GM-M01-public-contracts-and-safety.md) | Implemented; local checks passed | Standing implementation authorization | 8–15 days | First; wider QA open |
+| [GM-M02 — Bounded facet counts and query budgets](milestones/GM-M02-bounded-facet-counts.md) | Implemented; local checks passed | GM-M01 | 5–10 days | Second; wider QA open |
+| [GM-M03 — Integration manifests and source-aware builder](milestones/GM-M03-integration-readiness.md) | Implemented; local QA, wider certification open | GM-M01/02 | 6–10 days | Third |
+| [GM-M04 — Typed native/ACF fields](milestones/GM-M04-typed-native-acf-fields.md) | Implemented locally; real ACF/host QA open | GM-M01/02/03 | 6–10 days | Fourth |
+| [GM-M05 — WooCommerce catalogue parity](milestones/GM-M05-woocommerce-catalogue-parity.md) | Native CPT locally implemented; wider QA open | GM-M01/02/03; GM-M04 typed reuse | 7–12 days | Fifth |
+| [GM-M06 — Theme/editor certification](milestones/GM-M06-host-compatibility.md) | Shared lifecycle/native previews locally implemented; wider host QA open | GM-M01; continuous alongside first wave | 6–10 days initial tier | Continuous release gate |
 | [GM-M07 — Multilingual/context compatibility](milestones/GM-M07-multilingual-context.md) | Proposed | GM-M01/02/03; exact locale fixtures | 6–10 days | Next wave; safety earlier if needed |
 | [GM-M08 — EDD catalogue](milestones/GM-M08-edd-catalogues.md) | Proposed | GM-M01/02/03/04 | 5–8 days | First new commerce adapter |
 | [GM-M09 — WP Job Manager](milestones/GM-M09-wp-job-manager.md) | Proposed | GM-M01/02/03/04 | 4–7 days | Small listing adapter |
@@ -32,7 +32,7 @@ All statuses below are Proposed. Each linked document includes objective/value/e
 | [GM-M12 — PMPro access compatibility](milestones/GM-M12-pmpro-access.md) | Proposed | GM-M01/02/03; access fixtures | 5–9 days | Conditional safety obligation |
 | [GM-M12.1 — MemberPress access compatibility](milestones/GM-M12.1-memberpress-access.md) | Proposed | Shared access contract; paid rule fixtures | 5–9 days | Independent safety slice |
 | [GM-M12.2 — RCP access compatibility](milestones/GM-M12.2-rcp-access.md) | Proposed | Shared access contract; exact API fixtures | 4–8 days | Independent safety slice |
-| [GM-M15 — Developer docs/diagnostics/portability](milestones/GM-M15-developer-diagnostics.md) | Proposed | GM-M03/04 + two adapter consumers | 3–6 days | Publish proven contracts |
+| [GM-M15 — Developer docs/diagnostics/portability](milestones/GM-M15-developer-diagnostics.md) | Diagnostics/current contracts/portable review locally implemented; wider QA open | GM-M03/04 + two adapter consumers for SDK | 3–6 days | Publish proven contracts |
 | [GM-M13 — Optional result-provider spike](milestones/GM-M13-optional-result-provider.md) | Proposed | Two proven adapters + funded custom-source need | 6–10 days | Conditional; may conclude defer |
 | [GM-M13.1 — FluentCart hybrid products](milestones/GM-M13.1-fluentcart-products.md) | Proposed | Shared commerce; GM-M13 only if necessary | 7–12 days | Conditional commerce pilot |
 | [GM-M13.2 — SureCart feasibility/adapter](milestones/GM-M13.2-surecart-feasibility.md) | Proposed | Funded use case; provider boundary if needed | 3–5 spike + 10–18 build | Conditional two-stage gate |
@@ -43,7 +43,7 @@ All statuses below are Proposed. Each linked document includes objective/value/e
 
 1. **GM-M01:** characterize and enforce public contracts/access/instance identity. Start with T01 tests and exact invariant decisions; do not begin an adapter first.
 2. **GM-M02:** profile and remove unbounded facet-count work; establish real-database correctness and performance budgets.
-3. **GM-M03:** minimal integration/dependency/field descriptors and source-aware current builder controls.
+3. **GM-M03:** minimal integration/dependency/capability descriptors and source-aware current builder controls.
 4. **GM-M04:** typed native/ACF fields with explicit publication and supported storage/query semantics.
 5. **GM-M05:** certify/improve the already substantial Woo implementation, particularly visibility, variations, effective price/count/action parity.
 

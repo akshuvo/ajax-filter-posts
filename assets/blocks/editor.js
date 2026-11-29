@@ -15,6 +15,23 @@
 	const blockData = window.gridmasterBlockData || {};
 	const grids = blockData.grids || [ { label: __( 'Select a Grid', 'ajax-filter-posts' ), value: 0 } ];
 
+	function PublishedFieldSelect( { value, onChange, image = false } ) {
+		const fields = wp.data.useSelect( ( select ) => select( 'core/block-editor' ).getSettings().gridmasterFields || [], [] );
+		const [ search, setSearch ] = useState( '' );
+		const choices = fields.filter( ( field ) => field.public === true && ( image ? field.type === 'image' : field.type !== 'image' ) );
+		const matches = choices.filter( ( field ) => field.id === value || ! search || ( field.label || field.id ).toLowerCase().includes( search.toLowerCase() ) );
+		return el( Fragment, null,
+			choices.length > 10 && el( TextControl, { label: __( 'Find a published field', 'ajax-filter-posts' ), type: 'search', value: search, onChange: setSearch } ),
+			el( SelectControl, {
+			label: __( 'Published field', 'ajax-filter-posts' ), value: value || '',
+			options: [ { label: __( 'Choose a published field', 'ajax-filter-posts' ), value: '' },
+				...( value && ! choices.some( ( field ) => field.id === value ) ? [ { label: __( 'Saved field unavailable', 'ajax-filter-posts' ) + ' (' + value + ')', value, disabled: true } ] : [] ),
+				...matches.map( ( field ) => ( { label: field.label || field.id, value: field.id } ) ) ],
+			onChange,
+			help: __( 'Publish fields in Content → Published fields. Missing mappings retain their reference and omit output.', 'ajax-filter-posts' ),
+		} ) );
+	}
+
 	// Helper: parse string with 'px' into integer safely
 	const parsePx = ( val, defaultVal ) => {
 		const num = parseInt( val, 10 );
@@ -835,10 +852,12 @@
 									],
 									onChange: ( val ) => updateVis( 'rule', val ),
 								} ),
-								( rule === 'meta_not_empty' || rule === 'meta_empty' || rule === 'meta_equals' ) &&
+								( rule === 'meta_not_empty' || rule === 'meta_empty' || rule === 'meta_equals' ) && el( PublishedFieldSelect, { value: vis.fieldId, onChange: ( fieldId ) => updateVis( 'fieldId', fieldId ) } ),
+								! vis.fieldId && ( rule === 'meta_not_empty' || rule === 'meta_empty' || rule === 'meta_equals' ) &&
 									el( TextControl, {
 										label: __( 'Meta Key', 'ajax-filter-posts' ),
-										placeholder: 'e.g. _featured or badge_label',
+										placeholder: 'e.g. featured or badge_label',
+										help: __( 'Only public field keys are rendered. Internal fields are hidden.', 'ajax-filter-posts' ),
 										value: vis.metaKey || '',
 										onChange: ( val ) => updateVis( 'metaKey', val ),
 									} ),
@@ -942,7 +961,7 @@
 			],
 		},
 		edit: function ( props ) {
-			const { attributes, setAttributes } = props;
+			const { attributes, setAttributes, clientId } = props;
 			const { gridId } = attributes;
 			const blockProps = useBlockProps( { className: 'gm-editor-embed-block' } );
 
@@ -951,6 +970,10 @@
 			const [ error, setError ] = useState( null );
 			const [ refreshKey, setRefreshKey ] = useState( 0 );
 			const containerRef = useRef( null );
+			const focusRefreshRef = useRef( null );
+			useEffect( () => () => {
+				if ( focusRefreshRef.current ) window.removeEventListener( 'focus', focusRefreshRef.current );
+			}, [] );
 
 			// Fetch live embed preview via REST
 			useEffect( () => {
@@ -962,13 +985,14 @@
 				}
 
 				let isMounted = true;
+				const controller = new AbortController();
 				setIsLoading( true );
 				setError( null );
 
-				const endpoint = ( blockData.restPath || '/gridmaster/v2/grids/' ) + gridId + '/embed-preview';
+				const endpoint = ( blockData.restPath || '/gridmaster/v2/grids/' ) + gridId + '/embed-preview?placement=' + encodeURIComponent( clientId );
 
 				if ( typeof apiFetch === 'function' ) {
-					apiFetch( { path: endpoint } )
+					apiFetch( { path: endpoint, signal: controller.signal } )
 						.then( ( data ) => {
 							if ( isMounted ) {
 								setPreviewData( data );
@@ -987,8 +1011,9 @@
 
 				return () => {
 					isMounted = false;
+					controller.abort();
 				};
-			}, [ gridId, refreshKey ] );
+			}, [ gridId, refreshKey, clientId ] );
 
 			// Dynamic asset injection & reinitialization in iframe / canvas
 			useEffect( () => {
@@ -996,44 +1021,54 @@
 					return;
 				}
 
-				const targetDoc = containerRef.current.ownerDocument || document;
+				const previewRoot = containerRef.current;
+				const gridRoots = Array.from( previewRoot.querySelectorAll( '.gm-v2-grid' ) );
+				const targetDoc = previewRoot.ownerDocument || document;
 				const targetWin = targetDoc.defaultView || window;
 
 				// Inject stylesheets into document head if not already loaded
 				if ( Array.isArray( previewData.styles ) ) {
 					previewData.styles.forEach( ( href ) => {
-						if ( ! href ) return;
-						const exists = targetDoc.querySelector( `link[href="${ href }"]` );
+						if ( typeof href !== 'string' || ! href ) return;
+						let url;
+						try { url = new URL( href, targetDoc.baseURI ); } catch ( e ) { return; }
+						if ( ! [ 'http:', 'https:' ].includes( url.protocol ) ) return;
+						const exists = Array.from( targetDoc.querySelectorAll( 'link[rel="stylesheet"]' ) ).some( link => link.href === url.href );
 						if ( ! exists ) {
 							const link = targetDoc.createElement( 'link' );
 							link.rel = 'stylesheet';
-							link.href = href;
+							link.href = url.href;
 							targetDoc.head.appendChild( link );
 						}
 					} );
 				}
 
 				// Re-init slider/reels inside canvas after markup is inserted
-				setTimeout( () => {
+				const timer = targetWin.setTimeout( () => {
+					if ( ! previewRoot.isConnected ) return;
 					if ( typeof targetWin.gridmasterInit === 'function' ) {
-						targetWin.gridmasterInit();
-					} else if ( typeof window.gridmasterInit === 'function' ) {
-						window.gridmasterInit();
-					}
-					if ( typeof targetWin.jQuery === 'function' ) {
-						targetWin.jQuery( targetDoc ).trigger( 'gridmaster_init_all_sliders' );
+						targetWin.gridmasterInit( previewRoot );
 					}
 				}, 60 );
+				return () => {
+					targetWin.clearTimeout( timer );
+					if ( typeof targetWin.gridmasterDestroy === 'function' ) {
+						gridRoots.forEach( root => targetWin.gridmasterDestroy( root ) );
+					}
+				};
 			}, [ previewData ] );
 
 			// Open GridMaster builder in new tab and auto-refresh on return
 			const onEditClick = ( url ) => {
 				if ( ! url ) return;
-				window.open( url, '_blank' );
+				window.open( url, '_blank', 'noopener,noreferrer' );
+				if ( focusRefreshRef.current ) window.removeEventListener( 'focus', focusRefreshRef.current );
 
 				const onWindowFocus = () => {
+					focusRefreshRef.current = null;
 					setRefreshKey( ( k ) => k + 1 );
 				};
+				focusRefreshRef.current = onWindowFocus;
 				window.addEventListener( 'focus', onWindowFocus, { once: true } );
 			};
 
@@ -1421,6 +1456,7 @@
 		icon: 'format-image',
 		category: 'theme',
 		attributes: {
+			fieldId: { type: 'string', default: '' },
 			size: { type: 'string', default: 'medium_large' },
 			aspectRatio: { type: 'string', default: '16/9' },
 			objectFit: { type: 'string', default: 'cover' },
@@ -1450,6 +1486,7 @@
 							label: __( 'Image Source', 'ajax-filter-posts' ),
 							value: attributes.sourceType || 'featured_image',
 							options: [
+								{ label: __( 'Published image field', 'ajax-filter-posts' ), value: 'published_field' },
 								{ label: __( 'Featured Image (Default)', 'ajax-filter-posts' ), value: 'featured_image' },
 								{ label: __( 'Custom Field / Meta Key (ACF/MetaBox)', 'ajax-filter-posts' ), value: 'custom_meta' },
 								{ label: __( 'First Image in Post Content', 'ajax-filter-posts' ), value: 'content_first' },
@@ -1458,9 +1495,10 @@
 							],
 							onChange: function ( val ) { setAttributes( { sourceType: val } ); },
 						} ),
+						attributes.sourceType === 'published_field' && el( PublishedFieldSelect, { value: attributes.fieldId, image: true, onChange: ( fieldId ) => setAttributes( { fieldId } ) } ),
 						attributes.sourceType === 'custom_meta' && el( TextControl, {
 							label: __( 'Meta Key / Custom Field Name', 'ajax-filter-posts' ),
-							help: __( 'Enter the custom meta key storing the image ID or URL (e.g. hero_image, banner_url).', 'ajax-filter-posts' ),
+							help: __( 'Enter a public field storing an image ID or URL, such as hero_image. Internal fields are hidden.', 'ajax-filter-posts' ),
 							value: attributes.metaKey || '',
 							onChange: function ( val ) { setAttributes( { metaKey: val } ); },
 						} ),
@@ -1966,6 +2004,7 @@
 		icon: 'admin-generic',
 		category: 'theme',
 		attributes: {
+			fieldId: { type: 'string', default: '' },
 			metaKey: { type: 'string', default: '' },
 			prefix: { type: 'string', default: '' },
 			suffix: { type: 'string', default: '' },
@@ -1983,9 +2022,11 @@
 					el(
 						PanelBody,
 						{ title: __( 'Custom Field Settings', 'ajax-filter-posts' ) },
-						el( TextControl, {
+						el( PublishedFieldSelect, { value: attributes.fieldId, onChange: ( fieldId ) => setAttributes( { fieldId } ) } ),
+						! attributes.fieldId && el( TextControl, {
 							label: __( 'Meta Key', 'ajax-filter-posts' ),
 							value: attributes.metaKey,
+							help: __( 'Only public field keys are rendered. Internal fields are hidden.', 'ajax-filter-posts' ),
 							onChange: function ( val ) { setAttributes( { metaKey: val } ); },
 						} ),
 						el( TextControl, {
@@ -2003,7 +2044,7 @@
 				el(
 					'div',
 					blockProps,
-					el( 'span', { style: { fontSize: '13px', color: '#6b7280' } }, attributes.metaKey ? attributes.metaKey + ': sample value' : __( 'Custom Field (set key in panel)', 'ajax-filter-posts' ) )
+					el( 'span', { style: { fontSize: '13px', color: '#6b7280' } }, attributes.fieldId ? __( 'Published field', 'ajax-filter-posts' ) + ': ' + attributes.fieldId : ( attributes.metaKey ? attributes.metaKey + ': sample value' : __( 'Custom Field (set key in panel)', 'ajax-filter-posts' ) ) )
 				)
 			);
 		},
@@ -2396,6 +2437,7 @@
 		category: 'theme',
 		attributes: Object.assign(
 			{
+				fieldId: { type: 'string', default: '' },
 				text: { type: 'string', default: 'Featured' },
 				badgeType: { type: 'string', default: 'static' },
 				metaKey: { type: 'string', default: '' },
@@ -2426,6 +2468,7 @@
 							label: __( 'Badge Type', 'ajax-filter-posts' ),
 							value: attributes.badgeType,
 							options: [
+								{ label: __( 'Published field', 'ajax-filter-posts' ), value: 'published_field' },
 								{ label: __( 'Static Text', 'ajax-filter-posts' ), value: 'static' },
 								{ label: __( 'Dynamic from Custom Meta', 'ajax-filter-posts' ), value: 'meta' },
 								{ label: __( 'WooCommerce Sale Badge', 'ajax-filter-posts' ), value: 'sale' },
@@ -2438,8 +2481,10 @@
 							value: attributes.text,
 							onChange: function ( val ) { setAttributes( { text: val } ); },
 						} ),
+						attributes.badgeType === 'published_field' && el( PublishedFieldSelect, { value: attributes.fieldId, onChange: ( fieldId ) => setAttributes( { fieldId } ) } ),
 						attributes.badgeType === 'meta' && el( TextControl, {
 							label: __( 'Meta Key', 'ajax-filter-posts' ),
+							help: __( 'Only public field keys are rendered. Internal fields are hidden.', 'ajax-filter-posts' ),
 							value: attributes.metaKey,
 							onChange: function ( val ) { setAttributes( { metaKey: val } ); },
 						} ),

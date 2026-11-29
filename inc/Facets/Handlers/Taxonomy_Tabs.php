@@ -35,7 +35,10 @@ class Taxonomy_Tabs implements Facet_Handler_Interface {
 			$term_args['include'] = array_values( array_filter( array_map( 'absint', $facet['include_terms'] ) ) );
 		}
 
-		$terms = get_terms( $term_args );
+		$terms = \GridMaster\Facets\Term_Options::get( $facet, $runtime_params, $term_args );
+		if ( is_wp_error( $terms ) ) {
+			return '<p class="gm-facet-options-notice" role="status">' . esc_html( $terms->get_error_message() ) . '</p>';
+		}
 
 		if ( empty( $terms ) || is_wp_error( $terms ) ) {
 			return '';

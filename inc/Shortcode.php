@@ -1,6 +1,11 @@
 <?php
 namespace GridMaster;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+require_once __DIR__ . '/Engine/Runtime_Policy.php';
+
 class Shortcode {
 
 	/**
@@ -68,10 +73,12 @@ class Shortcode {
 	 *
 	 * @param array  $atts
 	 * @param string $content
+	 * @param string $tag WordPress shortcode tag (reserved callback position).
+	 * @param string $placement_id Optional validated host identity for legacy embeds.
 	 *
-	 * @return void
+	 * @return string
 	 */
-	public function render_shortcode( $atts, $content = null ) {
+	public function render_shortcode( $atts, $content = null, $tag = '', $placement_id = '' ) {
 
 		// Check if GridMaster Pro is not installed and current user is admin.
 		if ( ! gridmaster_is_pro() && current_user_can( 'manage_options' ) && isset( $atts['post_type_selection'] ) && $atts['post_type_selection'] == 'auto' ) {
@@ -155,6 +162,22 @@ class Shortcode {
 			$atts,
 			'gridmaster'
 		);
+		// Legacy rendering never implemented static meta_query forwarding. Do not
+		// present a constrained definition as an unrestricted public catalogue.
+		if ( ! empty( $atts['meta_query'] ) ) {
+			$message = __( 'This grid is temporarily unavailable.', 'ajax-filter-posts' );
+			if ( current_user_can( 'manage_options' ) ) {
+				$message .= ' ' . __( 'Recreate this legacy custom-field query in the current Grid Builder.', 'ajax-filter-posts' );
+			}
+			return '<div class="gm-no-results" role="alert" style="padding:32px;text-align:center;">' . esc_html( $message ) . '</div>';
+		}
+		static $placements = array();
+		if ( is_string( $placement_id ) && preg_match( '/^[a-zA-Z0-9_-]{1,80}$/D', $placement_id ) ) { $atts['grid_id'] .= '-' . $placement_id; }
+		$base_id = $atts['grid_id'];
+		$placements[ $base_id ] = isset( $placements[ $base_id ] ) ? $placements[ $base_id ] + 1 : 1;
+		if ( $placements[ $base_id ] > 1 ) {
+			$atts['grid_id'] .= '-' . $placements[ $base_id ];
+		}
 
 		// Grid Style.
 		$grid_style = $atts['grid_style'];
@@ -182,6 +205,7 @@ class Shortcode {
 		unset( $public_atts['meta_query'] );
 		// unset( $public_atts['grid_style'] ); // Didn't know why put this here
 		unset( $public_atts['filter_style'] );
+		$public_atts = \GridMaster\Engine\Runtime_Policy::sign_legacy_attributes( $public_atts );
 
 		// Wrapper Classes
 		$wrapper_classes = array(
@@ -367,7 +391,7 @@ class Shortcode {
 
 		$data = array();
 
-		$term_ID = isset( $_POST['term_ID'] ) ? sanitize_text_field( intval( $_POST['term_ID'] ) ) : '';
+		$term_ID = isset( $_POST['term_ID'] ) ? wp_unslash( $_POST['term_ID'] ) : '';
 
 		// Pagination
 		if ( isset( $_POST['paged'] ) ) {
@@ -377,6 +401,17 @@ class Shortcode {
 		}
 
 		$argsArray = isset( $_POST['argsArray'] ) ? wp_unslash( $_POST['argsArray'] ) : array();
+		$taxInput = array();
+		if ( isset( $_POST['taxInput'] ) && is_string( $_POST['taxInput'] ) && strlen( $_POST['taxInput'] ) <= 16384 ) {
+			parse_str( wp_unslash( $_POST['taxInput'] ), $taxInput );
+		} elseif ( isset( $_POST['taxInput'] ) ) {
+			wp_die( esc_html__( 'Invalid grid filters. Refresh the page and try again.', 'ajax-filter-posts' ), '', array( 'response' => 400 ) );
+		}
+		$page = isset( $_POST['paged'] ) ? wp_unslash( $_POST['paged'] ) : 1;
+		$valid = \GridMaster\Engine\Runtime_Policy::validate_legacy_request( $argsArray, $taxInput, $term_ID, $page );
+		if ( is_wp_error( $valid ) ) {
+			wp_die( esc_html( $valid->get_error_message() ), '', array( 'response' => $valid->get_error_data()['status'] ) );
+		}
 		// Merge Json Data
 		$data = array_merge( $this->get_args_from_atts( $argsArray ), $data );
 
@@ -393,12 +428,8 @@ class Shortcode {
 		}
 
 		// Tax Input: Skip old way, Proceed New way
-		$taxInput = array();
-		if ( isset( $_POST['taxInput'] ) ) {
-			parse_str( wp_unslash( $_POST['taxInput'] ), $taxInput );
-		}
-		if ( ! empty( $taxInput ) ) {
-			$data = array_merge( $data, $taxInput );
+		if ( ! empty( $taxInput['tax_input'] ) ) {
+			$data['tax_input'] = $taxInput['tax_input'];
 		}
 
 		// Ajax Flag
@@ -575,7 +606,21 @@ class Shortcode {
 
 		// Apply Filter for query args
 		$query_args = apply_filters( 'gridmaster_render_grid_query_args', $query_args, $args );
+		// Apply the same public visibility and resource boundaries as the v2 renderer.
+		$post_types = is_array( $args['post_type'] ) ? $args['post_type'] : explode( ',', $args['post_type'] );
+		foreach ( $post_types as $post_type ) {
+			if ( ! is_post_type_viewable( trim( $post_type ) ) ) {
+				return '<div class="gm-no-results" role="alert">' . esc_html__( 'This grid content source is unavailable.', 'ajax-filter-posts' ) . '</div>';
+			}
+		}
+		$query_args['post_type'] = array_map( 'trim', $post_types );
+		$query_args['post_status'] = 'publish';
+		$query_args['has_password'] = false;
+		unset( $query_args['showposts'], $query_args['posts_per_archive_page'], $query_args['nopaging'] );
+		$query_args['posts_per_page'] = max( 1, min( 100, (int) ( $query_args['posts_per_page'] ?? 4 ) ) );
+		$query_args['paged'] = max( 1, min( 10000, (int) $query_args['paged'] ) );
 
+		if ( class_exists( '\GridMaster\Commerce\Woo_Catalog' ) ) { $query_args = \GridMaster\Commerce\Woo_Catalog::apply_visibility( $query_args, array() ); }
 		// post query
 		$query = new \WP_Query( $query_args );
 		ob_start();
@@ -724,6 +769,9 @@ class Shortcode {
 
 		// Shortcode for frontend
 		if ( isset( $_GET['gm_shortcode_preview'] ) && $_GET['gm_shortcode_preview'] == 1 ) {
+			if ( ! current_user_can( 'manage_options' ) ) {
+				wp_die( esc_html__( 'You cannot preview grid definitions.', 'ajax-filter-posts' ), '', array( 'response' => 403 ) );
+			}
 		
 			// Verify the nonce
 			if ( ! isset( $_GET['_wpnonce'] ) || ! wp_verify_nonce( $_GET['_wpnonce'], 'gm_shortcode_preview_nonce' ) ) {
@@ -733,7 +781,7 @@ class Shortcode {
 			// Disable admin bar
 			add_filter( 'show_admin_bar', '__return_false' );
 
-			$shortcode = isset( $_GET['shortcode'] ) ? wp_unslash( $_GET['shortcode'] ) : '';
+			$shortcode = isset( $_GET['shortcode'] ) && is_string( $_GET['shortcode'] ) ? wp_unslash( $_GET['shortcode'] ) : '';
 			// Remove BackSlash
 			$shortcode = wp_unslash( $shortcode );
 			// Sanitize

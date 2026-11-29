@@ -52,3 +52,9 @@ Existing installations, data, shortcodes, supported pairs, migration/fallback an
 ## Related PRDs and evidence
 Links to requirements, companion records, implementation and validation results; mark gaps.
 ```
+
+- [0007 — Public runtime boundary](0007-public-runtime-boundary.md): Proposed record of the authorized implementation and compatibility trade-offs.
+
+- [0008 — Small content-source manifests](0008-small-content-source-manifests.md): Proposed next-step scope, retaining WP_Query.
+
+- [0009 — Published field boundary](0009-published-field-boundary.md): Proposed record; native backend implemented, integration consumers pending.

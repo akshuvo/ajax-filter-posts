@@ -1,9 +1,9 @@
 # GM-M03 — Integration manifests and source-aware builder
 
-- Status: **Proposed — not implemented or verified**
+- Status: **Implemented — local verification passed; wider editor/version QA remains open**
 - Estimate: 6–10 engineering days; excludes prerequisites and owner-review delay.
 - Complexity / risk: Medium architectural risk; keep manifest small and prove reuse before adding interfaces.
-- Authority: product owner; this document is future task scope, not implementation authorization.
+- Authority: product owner authorized sequential implementation on 2026-11-29 without per-milestone approval.
 
 ## Objective and customer/business value
 
@@ -21,7 +21,7 @@ Out of scope: No universal query engine, API marketplace/autoinstall, new grid-t
 
 ## Prerequisites and dependencies
 
-GM-M01/02 shared contracts; exact current Woo/Free capability inventory. Product owner approves manifest scope.
+GM-M01/02 shared contracts; exact current Woo/Free capability inventory. Sequential implementation is authorized.
 
 ## Proposed architecture and relevant code
 
@@ -31,7 +31,7 @@ Locations: inc/Integrations/Integrations_Manager.php; inc/Facets/Filter_Registry
 
 ## Free and Pro responsibilities
 
-Free registry/schema/UI infrastructure and existing capabilities; Pro registers premium descriptors independently after capability detection.
+Free registry/schema/UI infrastructure and existing capabilities; Pro enhances the same core source identities after capability detection; no duplicate edition-specific identity.
 
 ## Functional requirements
 
@@ -85,3 +85,7 @@ Integration registration contract, supported capability schema, dependency state
 ## Definition of done
 
 All acceptance criteria have recorded passing evidence; security/performance/accessibility/Free-only and paired scenarios are complete for affected paths; docs and compatibility notes reflect actual behavior; both diffs are reviewed and whitespace clean; outstanding exclusions/limits are explicit. No commit, push, tag, release or publication without a separate request. See [continuous gates](README.md). Do not mark this milestone implemented because this planning document exists.
+
+## Execution evidence — 2026-11-29
+
+T01–T03 are locally implemented. The [PRD](../../prd/0006-content-source-manifests.md), [ADR](../../adr/0008-small-content-source-manifests.md) and [execution log](../15-implementation-log.md) own current behavior and limits. Registry/projection/dependency/source-policy and portability tests pass in Free, paired and reverse plugin order. The live unsaved Builder fixture verifies review, original draft download, keyboard focus, 375px and Woo source/filter selection with zero grid writes. General editor save/insert, exact third-party/support-version certification, real Free-only toggles and screen-reader QA remain open. No universal provider engine or new integration adapter was introduced.

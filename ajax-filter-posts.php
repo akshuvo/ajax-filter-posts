@@ -105,6 +105,7 @@ final class GridMasterPlugin {
 		// Facets & Filters.
 		require_once GRIDMASTER_PATH . '/inc/Facets/Facet_Handler_Interface.php';
 		require_once GRIDMASTER_PATH . '/inc/Facets/Filter_Registry.php';
+		require_once GRIDMASTER_PATH . '/inc/Facets/Term_Options.php';
 		require_once GRIDMASTER_PATH . '/inc/Facets/Handlers/Taxonomy_Tabs.php';
 		require_once GRIDMASTER_PATH . '/inc/Facets/Handlers/Taxonomy_Dropdown.php';
 		require_once GRIDMASTER_PATH . '/inc/Facets/Handlers/Taxonomy_Checkbox.php';
@@ -116,8 +117,15 @@ final class GridMasterPlugin {
 		require_once GRIDMASTER_PATH . '/inc/Pagination/Pagination_Registry.php';
 
 		// Query and Renderer Engines.
+		require_once GRIDMASTER_PATH . '/inc/Integrations/Language_Context.php';
+		require_once GRIDMASTER_PATH . '/inc/Sources/Source_Registry.php';
+		require_once GRIDMASTER_PATH . '/inc/Engine/Runtime_Policy.php';
+		require_once GRIDMASTER_PATH . '/inc/Fields/Published_Fields.php';
+		require_once GRIDMASTER_PATH . '/inc/Commerce/Woo_Catalog.php';
 		require_once GRIDMASTER_PATH . '/inc/Engine/Query_Builder.php';
 		require_once GRIDMASTER_PATH . '/inc/Engine/Grid_Renderer.php';
+		require_once GRIDMASTER_PATH . '/inc/Diagnostics/Site_Health.php';
+		\GridMaster\Diagnostics\Site_Health::register();
 
 		// Gutenberg Blocks.
 		require_once GRIDMASTER_PATH . '/inc/Blocks.php';

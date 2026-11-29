@@ -1,6 +1,6 @@
 # Milestone execution and continuous gates
 
-All milestone briefs here are **Proposed**. They are actionable scopes for future authorized sessions, not permission to implement during discovery. The [single roadmap](../12-development-roadmap.md) owns order, status and dependency decisions; individual briefs own acceptance detail. Historical repository M1/M4/M5 identifiers remain separate.
+GM-M01/02/03 are **Implemented with local verification; wider QA remains open**. GM-M04 is locally implemented; GM-M05 native CPT commerce and GM-M06 shared lifecycle/native previews are locally implemented; wider certification remains open. GM-M15 diagnostics/current contract example/portable review are locally implemented; other adapter briefs remain **Proposed**. The product owner authorized sequential work without per-milestone approval on 2026-11-29. See the [execution log](../15-implementation-log.md). They are actionable scopes for future authorized sessions, not permission to implement during discovery. The [single roadmap](../12-development-roadmap.md) owns order, status and dependency decisions; individual briefs own acceptance detail. Historical repository M1/M4/M5 identifiers remain separate.
 
 ## Start and scope
 

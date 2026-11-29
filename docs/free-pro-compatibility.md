@@ -1,4 +1,41 @@
+## Legacy native embeds — GM-M06 follow-up
+
+The v2 legacy fallback now retains the shortcode's returned HTML as well as echoed notices. Optional host placement identity is forwarded through an additive fourth callback argument; ordinary WordPress shortcode content/tag positions and IDs remain. Failed legacy renders release buffers/recursion state. Free/paired/reverse/native-Woo fixtures retain public visibility; legacy JS/Slick teardown remains uncertified.
+
+## Portable definitions — GM-M15 slice
+
+Read-only compatibility review reports unavailable Pro query/facet/card capabilities before UI import. It preserves the original payload and the existing programmatic import/export contract; unknown premium data is retained even with Pro absent. Review is advisory, not a migration or dependency installer. Separate import remains an explicit manager action. Free/paired/reverse/native-Woo real-core fixtures and an intercepted-write browser fixture pass.
+
+## Diagnostics — GM-M15 slice, 2026-11-29
+
+Free owns a manager-only Site Health section. Pro readiness follows the loaded query provider and its existing source capability projection; no Pro license/customer/configuration API is read. Free-only and paired/reverse-order modes pass role/redaction/no-write checks. No frontend payload, saved schema or companion version requirement changes.
+
+## GM-M04–06 execution update — 2026-11-29
+
+Typed field publication, existing card consumers, conditional rules, Pro typed filters/sorting and shared recount mapping are implemented with local native/editor/SQL tests. ACF uses API fixtures; exact real ACF versions remain uncertified. [PRD 0007](prd/0007-published-typed-fields.md) owns current contracts and supersedes the earlier partial-backend description below.
+
+GM-M05 native CPT commerce is locally implemented: shared catalogue visibility and real card/action data, opt-in coherent variation matching, source-scoped counts/bounds/sorting, and explicit stored-price policy. Native Woo 11.3.1 fixtures pass; wider versions, paid extensions and large variable catalogues remain uncertified. Preview purchase clicks/forms are blocked. [PRD 0008](prd/0008-woocommerce-catalogue-parity.md), [execution log](product-roadmap/15-implementation-log.md).
+
+## Historical first GM-M04 backend slice (superseded)
+
+Free now loads an internal bounded native publication/normalization helper. No existing Free/Pro block attributes, raw-key formatting or facet schema were changed in this slice. Pro typed facets/query/condition/count consumers and ACF remain pending; do not infer new end-user capability from the helper being present. The next slice must pass the owner-grid context and update all affected registration/schema touchpoints. [Current checkpoint](prd/0007-published-typed-fields.md).
+
+## Source descriptors — GM-M03, 2026-11-29
+
+Free owns the registry, the two core identities, source validation, inline/REST metadata and existing Builder controls. Pro enhances these identities only after its modules load. Legacy configs keep omitted identities, unknown premium settings remain intact and a missing required source/capability yields unavailable state instead of broad results. Source review offers original draft download; cross-source blueprints require choosing their source first. Both frontend bootstrap orders pass disposable real-WP tests, including idempotent Pro initialization and the missing-Free guard; admin/license/live activation order remains unverified. Do not certify an old Free/new Pro version pair or Woo version range from the current local pair. [Execution evidence](product-roadmap/15-implementation-log.md).
+
 # Free/Pro compatibility and ownership
+
+## GM-M01/02 paired contract — 2026-11-29
+
+Working-tree baseline Free 3.4.26 / Pro 1.2.5, commits `f7c0421` / `bd8c23f`; no version bump/release. Free-only and paired real-WordPress fixtures passed, as did Pro's missing-Free guard. The live browser remains paired Storefront only. Reverse bootstrap/activation orders, all theme/builders and supported-version ranges are not newly certified.
+
+Free owns public state/context/layout permissions, scoped initial term options, SQL projection and unique placement targets. Pro declares loaded query capability and owns premium recount/cache/action/field consumers. Coordinated updates are required: new Free fails closed for saved advanced constraints with an older undeclared provider; new Pro omits counts/options safely if required Free helpers are unavailable. Do not drop stored premium JSON. Optional presentation remains omittable when Pro is inactive.
+
+Behavior changes are deliberate: reject unconfigured runtime state; exclude password/internal fields even for editors; require signed context/legacy attributes; refuse unsupported legacy fixed meta queries; keep swatches on the configured taxonomy; scope initial counts, field options and bounds to saved constraints; use unique placement IDs. Cached pages need regeneration and a lifetime shorter than 48 hours. Generic internal meta fields should use an appropriate native public field rather than an editing-capability bypass. Native Woo getters remain available.
+
+No SQL scope can enforce access applied only after SQL. Access adapters must decline aggregation via `gridmaster_sql_scope_supported` when required; no blanket membership/multilingual/currency certification follows. See the [execution evidence and remaining gates](product-roadmap/15-implementation-log.md) and [public hooks](integrations.md).
+
 
 ## M1 instance URLs, history and drawers (2026-11-28)
 

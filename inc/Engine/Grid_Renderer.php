@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Server-Side Grid Rendering Engine for GridMaster 2.0.
  */
 class Grid_Renderer {
+	const CARD_CONTEXT_API = 1;
 
 	/**
 	 * Tracks whether the currently rendering card is the first above-the-fold item for LCP prioritization.
@@ -201,8 +202,14 @@ class Grid_Renderer {
 		}
 		if ( function_exists( 'is_search' ) && is_search() ) {
 			$search_q = get_search_query( false );
-			if ( $search_q ) {
+			if ( '' !== $search_q ) {
 				$context['search_query'] = sanitize_text_field( $search_q );
+			}
+		}
+		if ( is_post_type_archive() ) {
+			$post_type = get_query_var( 'post_type' );
+			if ( is_string( $post_type ) ) {
+				$context['post_type'] = sanitize_key( $post_type );
 			}
 		}
 		return $context;
@@ -213,9 +220,21 @@ class Grid_Renderer {
 	 *
 	 * @param int   $grid_id Grid ID.
 	 * @param array $runtime_params Optional runtime params (page, active facets, search).
+	 * @param string $placement_id Optional trusted host placement identity for generated DOM IDs.
 	 * @return string HTML output.
 	 */
-	public static function render_grid( $grid_id, $runtime_params = array() ) {
+	public static function render_grid( $grid_id, $runtime_params = array(), $placement_id = '' ) {
+		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) {
+			$result = \GridMaster\Integrations\Language_Context::run( $runtime_params['language'] ?? null, static function ( $language ) use ( $grid_id, $runtime_params, $placement_id ) {
+				if ( $language ) { $runtime_params['language'] = $language; }
+				return self::render_grid_in_language( $grid_id, $runtime_params, $placement_id );
+			} );
+			return is_wp_error( $result ) ? self::render_state_error( $result ) : $result;
+		}
+		return self::render_grid_in_language( $grid_id, $runtime_params, $placement_id );
+	}
+
+	private static function render_grid_in_language( $grid_id, $runtime_params, $placement_id ) {
 		static $rendering_grids = array();
 		static $url_occurrences = array();
 
@@ -234,11 +253,16 @@ class Grid_Renderer {
 			if ( class_exists( 'GridMaster\Shortcode' ) ) {
 				$rendering_grids[ $grid_id ] = true;
 				$shortcode = \GridMaster\Shortcode::init();
-				ob_start();
-				$shortcode->render_shortcode( array( 'id' => $grid_id ) );
-				$output = ob_get_clean();
-				unset( $rendering_grids[ $grid_id ] );
-				return $output;
+				$buffer_level = ob_get_level();
+				try {
+					ob_start();
+					$legacy_markup = $shortcode->render_shortcode( array( 'id' => $grid_id ), null, '', $placement_id );
+					$output = ob_get_contents();
+				} finally {
+					while ( ob_get_level() > $buffer_level ) { ob_end_clean(); }
+					unset( $rendering_grids[ $grid_id ] );
+				}
+				return $output . ( is_string( $legacy_markup ) ? $legacy_markup : '' );
 			}
 		}
 
@@ -270,20 +294,39 @@ class Grid_Renderer {
 		$url_namespace = 'g' . $grid_id . '_' . $url_occurrences[ $grid_id ];
 
 		$url_hydrated = false;
-		if ( empty( $runtime_params ) && ! is_admin() ) {
+		if ( ! array_diff_key( $runtime_params, array( 'language' => true ) ) && ! is_admin() ) {
 			$url_params = self::extract_url_runtime_params( null, $url_namespace );
 			$url_hydrated = true;
 			if ( ! empty( $url_params ) ) {
-				$runtime_params = $url_params;
+				$runtime_params = array_merge( $runtime_params, $url_params );
 			}
 		}
+		if ( Runtime_Policy::needs_context( $config ) && empty( $runtime_params['context'] ) ) {
+			$runtime_params['context'] = self::capture_page_context();
+			if ( empty( $runtime_params['context'] ) && ! empty( $config['query']['context_mode'] ) && 'default' !== $config['query']['context_mode'] ) {
+				unset( $rendering_grids[ $grid_id ] );
+				return self::render_state_error( new \WP_Error( 'gridmaster_context_unavailable', __( 'This grid needs a page or archive context.', 'ajax-filter-posts' ) ) );
+			}
+			$runtime_params['context'] = Runtime_Policy::sign_context( $runtime_params['context'], $grid_id, $grid->config );
+		}
+		$valid = Runtime_Policy::validate( $config, $runtime_params );
+		if ( is_wp_error( $valid ) ) {
+			unset( $rendering_grids[ $grid_id ] );
+			return self::render_state_error( $valid, $url_namespace );
+		}
 
-		// Execute query.
+		// Execute a read-adapted query; context signatures above bind the saved definition.
+		$config = class_exists( '\GridMaster\Fields\Published_Fields' ) ? \GridMaster\Fields\Published_Fields::map_query_config( $config ) : $config;
+		if ( is_wp_error( $config ) ) { unset( $rendering_grids[ $grid_id ] ); return self::render_state_error( $config ); }
+		if ( function_exists( 'wc_get_product' ) && has_block( 'gridmaster-pro/add-to-cart', $block_content ) ) { wp_enqueue_script( 'wc-add-to-cart' ); }
 		$query_config           = $config['query'];
 		$query_config['facets'] = isset( $config['facets'] ) ? $config['facets'] : array();
 		$query                 = Query_Builder::execute( $query_config, $runtime_params );
 
-		$extra_attrs = array( 'data-url-namespace' => $url_namespace );
+		$extra_attrs = array(
+			'data-url-namespace' => $url_namespace,
+			'id' => 'gm-grid-' . $grid_id . ( is_string( $placement_id ) && preg_match( '/^[a-zA-Z0-9_-]{1,80}$/D', $placement_id ) ? '-' . $placement_id : ( $url_occurrences[ $grid_id ] > 1 ? '-' . $url_occurrences[ $grid_id ] : '' ) ),
+		);
 		if ( ! empty( $url_hydrated ) ) {
 			$extra_attrs['data-url-hydrated'] = '1';
 		}
@@ -323,7 +366,24 @@ class Grid_Renderer {
 	 * @return string HTML output.
 	 */
 	public static function render_preview( $config, $block_content, $grid_id = 0, $runtime_params = array() ) {
+		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) {
+			$result = \GridMaster\Integrations\Language_Context::run( $runtime_params['language'] ?? null, static function ( $language ) use ( $config, $block_content, $grid_id, $runtime_params ) {
+				if ( $language ) { $runtime_params['language'] = $language; }
+				return self::render_preview_in_language( $config, $block_content, $grid_id, $runtime_params );
+			} );
+			return is_wp_error( $result ) ? self::render_state_error( $result ) : $result;
+		}
+		return self::render_preview_in_language( $config, $block_content, $grid_id, $runtime_params );
+	}
+
+	private static function render_preview_in_language( $config, $block_content, $grid_id, $runtime_params ) {
+		$valid = Runtime_Policy::validate( $config, $runtime_params );
+		if ( is_wp_error( $valid ) ) {
+			return self::render_state_error( $valid );
+		}
+		$config = class_exists( '\GridMaster\Fields\Published_Fields' ) ? \GridMaster\Fields\Published_Fields::map_query_config( $config ) : $config;
 		// Cap preview query to 6 posts for responsive performance.
+		if ( is_wp_error( $config ) ) { return self::render_state_error( $config ); }
 		$preview_query_config = isset( $config['query'] ) ? $config['query'] : array();
 		$posts_per_page = isset( $preview_query_config['posts_per_page'] ) ? absint( $preview_query_config['posts_per_page'] ) : 6;
 		$preview_query_config['posts_per_page'] = min( 6, max( 1, $posts_per_page ) );
@@ -341,6 +401,26 @@ class Grid_Renderer {
 			__( 'Preview Carousel', 'ajax-filter-posts' ),
 			array( 'data-preview-mode' => '1' )
 		);
+	}
+
+	private static function render_state_error( $error, $url_namespace = '' ) {
+		$message = esc_html( $error->get_error_message() );
+		if ( current_user_can( 'manage_options' ) && in_array( $error->get_error_code(), array( 'gridmaster_source_unavailable', 'gridmaster_query_provider_unavailable' ), true ) ) {
+			$message .= '<p>' . esc_html__( 'Check the content source and required query extensions in GridMaster.', 'ajax-filter-posts' ) . '</p>';
+		}
+		if ( $url_namespace && 'gridmaster_invalid_state' === $error->get_error_code() ) {
+			$keys = array();
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only reset link.
+			foreach ( array_keys( $_GET ) as $key ) {
+				if ( 0 === strpos( $key, 'gm_' . $url_namespace . '_' ) || ( 0 === strpos( $key, 'gm_' ) && ! preg_match( '/^gm_g[0-9]+_[0-9]+_/', $key ) ) ) {
+					$keys[] = $key;
+				}
+			}
+			if ( $keys ) {
+				$message .= '<p><a class="gm-btn" href="' . esc_url( remove_query_arg( $keys ) ) . '">' . esc_html__( 'Clear filters', 'ajax-filter-posts' ) . '</a></p>';
+			}
+		}
+		return '<div class="gm-no-results gm-empty-results" role="alert" style="padding:32px;text-align:center;">' . $message . '</div>';
 	}
 
 	/**
@@ -391,6 +471,7 @@ class Grid_Renderer {
 			),
 			$extra_attrs
 		);
+		if ( ! empty( $runtime_params['language'] ) ) { $wrapper_attrs['data-language'] = wp_json_encode( $runtime_params['language'] ); }
 
 		if ( $is_slider ) {
 			$wrapper_classes[]                    = 'gm-layout-slider';
@@ -419,12 +500,14 @@ class Grid_Renderer {
 		}
 
 		$attrs_rendered = '';
+		$instance_id = $wrapper_attrs['id'];
+		$filter_id = str_replace( 'gm-grid-', 'gm-filters-', $instance_id );
 		foreach ( $wrapper_attrs as $attr_k => $attr_v ) {
 			$attrs_rendered .= ' ' . esc_attr( $attr_k ) . '="' . esc_attr( $attr_v ) . '"';
 		}
 
 		$has_facets        = ! empty( $config['facets'] ) && is_array( $config['facets'] );
-		$facets_html       = $has_facets ? Filter_Registry::render_facets( $config['facets'], $grid_id, $runtime_params, $is_preview, $layout, $config ) : '';
+		$facets_html       = $has_facets ? Filter_Registry::render_facets( $config['facets'], $grid_id, $runtime_params, $is_preview, $layout, $config, $instance_id ) : '';
 		$has_split_wrapper = $has_facets && in_array( $filter_position, array( 'left_sidebar', 'right_sidebar', 'drawer' ), true );
 
 		$pagination_cfg  = ! empty( $config['pagination'] ) ? $config['pagination'] : array();
@@ -439,7 +522,8 @@ class Grid_Renderer {
 			$block_content,
 			$layout,
 			$grid_id,
-			$grid_title ? $grid_title : ( $is_preview ? __( 'Preview Carousel', 'ajax-filter-posts' ) : '' )
+			$grid_title ? $grid_title : ( $is_preview ? __( 'Preview Carousel', 'ajax-filter-posts' ) : '' ),
+			$config
 		);
 
 		ob_start();
@@ -447,7 +531,7 @@ class Grid_Renderer {
 		<div class="<?php echo esc_attr( implode( ' ', $wrapper_classes ) ); ?>"<?php echo $attrs_rendered; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>>
 			<?php if ( $has_split_wrapper ) : ?>
 				<div class="gm-filter-drawer-bar">
-					<button type="button" class="gm-filter-drawer-toggle" aria-expanded="false" aria-controls="gm-filters-<?php echo esc_attr( $grid_id ); ?>">
+					<button type="button" class="gm-filter-drawer-toggle" aria-expanded="false" aria-controls="<?php echo esc_attr( $filter_id ); ?>">
 						<span class="dashicons dashicons-filter" aria-hidden="true"></span>
 						<span class="gm-drawer-toggle-label"><?php echo esc_html( $drawer_label ); ?></span>
 						<span class="gm-drawer-count" hidden>0</span>
@@ -481,7 +565,7 @@ class Grid_Renderer {
 			<?php endif; ?>
 
 			<div class="gm-sr-status screen-reader-text" role="status" aria-live="polite" aria-atomic="true"></div>
-			<?php echo self::render_custom_code( $config, $grid_id, $is_preview ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+			<?php echo self::render_custom_code( $config, $grid_id, $is_preview, $instance_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 		</div>
 		<?php
 		return ob_get_clean();
@@ -497,7 +581,19 @@ class Grid_Renderer {
 	 * @param string    $grid_title Optional grid title for ARIA label.
 	 * @return string HTML output.
 	 */
-	public static function render_grid_items_markup( $query, $block_content, $layout, $grid_id, $grid_title = '' ) {
+	public static function render_grid_items_markup( $query, $block_content, $layout, $grid_id, $grid_title = '', $grid_config = array() ) {
+		$field_definitions = array();
+		$field_values = array();
+		if ( array_key_exists( 'dynamic_fields', $grid_config ) ) {
+			$field_definitions = \GridMaster\Fields\Published_Fields::definitions( $grid_config );
+			$field_values = is_wp_error( $field_definitions ) ? array() : \GridMaster\Fields\Published_Fields::resolve_many( $query->posts, $grid_config );
+		}
+		if ( is_wp_error( $field_definitions ) || is_wp_error( $field_values ) ) {
+			$field_definitions = array();
+			$field_values = array();
+		}
+		$commerce_contexts = apply_filters( 'gridmaster_card_contexts', array(), $query, $block_content );
+		$commerce_contexts = is_array( $commerce_contexts ) ? $commerce_contexts : array();
 		$layout_type = ! empty( $layout['type'] ) ? $layout['type'] : 'grid';
 		$is_slider   = 'slider' === $layout_type || 'carousel' === $layout_type;
 		$is_reels    = 'reels' === $layout_type || 'shorts' === $layout_type;
@@ -545,7 +641,7 @@ class Grid_Renderer {
 						<article class="gm-grid-item gm-slider-slide gm-post-<?php echo esc_attr( $post_id ); ?>" data-post-id="<?php echo esc_attr( $post_id ); ?>" role="group" aria-roledescription="slide" aria-label="<?php echo esc_attr( sprintf( __( 'card %1$d of %2$d', 'ajax-filter-posts' ), $slide_index, $total_posts ) ); ?>">
 							<?php
 							foreach ( $parsed_blocks as $parsed_block ) {
-								echo self::render_block_with_context( $parsed_block, $post_id, $post_type, $grid_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+								echo self::render_block_with_context( $parsed_block, $post_id, $post_type, $grid_id, array( 'definitions' => $field_definitions, 'values' => $field_values[ $post_id ] ?? array(), 'commerce' => $commerce_contexts[ $post_id ] ?? array() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 							}
 							?>
 						</article>
@@ -598,7 +694,7 @@ class Grid_Renderer {
 						<article class="gm-grid-item gm-reels-slide gm-post-<?php echo esc_attr( $post_id ); ?>" data-post-id="<?php echo esc_attr( $post_id ); ?>" role="article" aria-label="<?php echo esc_attr( sprintf( __( 'Reel %1$d of %2$d: %3$s', 'ajax-filter-posts' ), $slide_index, $total_posts, get_the_title( $post_id ) ) ); ?>">
 							<?php
 							foreach ( $parsed_blocks as $parsed_block ) {
-								echo self::render_block_with_context( $parsed_block, $post_id, $post_type, $grid_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+								echo self::render_block_with_context( $parsed_block, $post_id, $post_type, $grid_id, array( 'definitions' => $field_definitions, 'values' => $field_values[ $post_id ] ?? array(), 'commerce' => $commerce_contexts[ $post_id ] ?? array() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 							}
 							?>
 						</article>
@@ -655,7 +751,7 @@ class Grid_Renderer {
 					<article class="gm-grid-item gm-post-<?php echo esc_attr( $post_id ); ?>" data-post-id="<?php echo esc_attr( $post_id ); ?>">
 						<?php
 						foreach ( $parsed_blocks as $parsed_block ) {
-							echo self::render_block_with_context( $parsed_block, $post_id, $post_type, $grid_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+							echo self::render_block_with_context( $parsed_block, $post_id, $post_type, $grid_id, array( 'definitions' => $field_definitions, 'values' => $field_values[ $post_id ] ?? array(), 'commerce' => $commerce_contexts[ $post_id ] ?? array() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 						}
 						?>
 					</article>
@@ -682,17 +778,20 @@ class Grid_Renderer {
 	 * @param int    $grid_id Grid ID.
 	 * @return string HTML.
 	 */
-	public static function render_block_with_context( $parsed_block, $post_id, $post_type, $grid_id ) {
+	public static function render_block_with_context( $parsed_block, $post_id, $post_type, $grid_id, $field_context = array() ) {
+		if ( ! Runtime_Policy::is_public_post( $post_id ) ) {
+			return '';
+		}
 		if ( empty( $parsed_block['blockName'] ) && empty( $parsed_block['innerBlocks'] ) ) {
 			return $parsed_block['innerHTML'];
 		}
 
 		// Gracefully omit Pro blocks if Pro is not active
-		if ( ! empty( $parsed_block['blockName'] ) && 0 === strpos( $parsed_block['blockName'], 'gridmaster-pro/' ) && ! class_exists( 'GridMasterPro\Blocks\Pro_Blocks' ) ) {
+		if ( ! empty( $parsed_block['blockName'] ) && 0 === strpos( $parsed_block['blockName'], 'gridmaster-pro/' ) && ! class_exists( 'GridMasterPro\Blocks\Pro_Blocks' ) && ! in_array( $parsed_block['blockName'], array( 'gridmaster-pro/product-price', 'gridmaster-pro/add-to-cart' ), true ) ) {
 			return '';
 		}
 
-		$parsed_block = self::prune_conditional_blocks( $parsed_block, $post_id, $post_type, $grid_id );
+		$parsed_block = self::prune_conditional_blocks( $parsed_block, $post_id, $post_type, $grid_id, $field_context );
 		if ( null === $parsed_block ) {
 			return '';
 		}
@@ -738,6 +837,9 @@ class Grid_Renderer {
 			'postId'            => $post_id,
 			'postType'          => $post_type,
 			'gridmaster/gridId' => $grid_id,
+			'gridmaster/fieldDefinitions' => $field_context['definitions'] ?? array(),
+			'gridmaster/fieldValues' => $field_context['values'] ?? array(),
+			'gridmaster/commerce' => $field_context['commerce'] ?? array(),
 		);
 
 		$block = new \WP_Block( $parsed_block, $context );
@@ -753,12 +855,25 @@ class Grid_Renderer {
 	 * @param int    $grid_id      Grid ID.
 	 * @return bool True if the block should render, false to omit it.
 	 */
-	public static function should_render_card_block( $parsed_block, $post_id, $post_type, $grid_id ) {
+	public static function should_render_card_block( $parsed_block, $post_id, $post_type, $grid_id, $field_context = array() ) {
 		$should_render = true;
 		$visibility    = ! empty( $parsed_block['attrs']['gmVisibility'] ) && is_array( $parsed_block['attrs']['gmVisibility'] )
 			? $parsed_block['attrs']['gmVisibility']
 			: array();
 		$rule          = isset( $visibility['rule'] ) ? sanitize_key( $visibility['rule'] ) : 'always';
+
+		if ( isset( $visibility['fieldId'] ) && '' !== $visibility['fieldId'] && in_array( $rule, array( 'meta_not_empty', 'meta_empty', 'meta_equals' ), true ) ) {
+			$id = $visibility['fieldId'];
+			$result = is_string( $id ) ? ( $field_context['values'][ $id ] ?? null ) : null;
+			$definition = is_string( $id ) ? ( $field_context['definitions'][ $id ] ?? null ) : null;
+			if ( ! $definition || ! $result || ! in_array( $result['state'], array( 'valid', 'missing' ), true ) || 'image' === $definition['type'] ) { return false; }
+			$present = 'valid' === $result['state'] && '' !== $result['value'] && null !== $result['value'];
+			if ( 'meta_equals' === $rule ) {
+				$actual = is_bool( $result['value'] ) ? ( $result['value'] ? '1' : '0' ) : (string) $result['value'];
+				$should_render = 'valid' === $result['state'] && $actual === (string) ( $visibility['metaValue'] ?? '' );
+			} else { $should_render = 'meta_not_empty' === $rule ? $present : ! $present; }
+			return (bool) apply_filters( 'gridmaster_should_render_card_block', $should_render, $parsed_block, $post_id, $post_type, $grid_id );
+		}
 
 		switch ( $rule ) {
 			case 'logged_in':
@@ -776,6 +891,9 @@ class Grid_Renderer {
 			case 'meta_not_empty':
 			case 'meta_empty':
 				$meta_key = isset( $visibility['metaKey'] ) ? sanitize_text_field( (string) $visibility['metaKey'] ) : '';
+				if ( ! Runtime_Policy::is_public_meta( $meta_key ) ) {
+					return false;
+				}
 				if ( '' !== $meta_key ) {
 					$val      = get_post_meta( $post_id, $meta_key, true );
 					$has_val  = ( '' !== $val && null !== $val && false !== $val && array() !== $val );
@@ -785,6 +903,9 @@ class Grid_Renderer {
 
 			case 'meta_equals':
 				$meta_key = isset( $visibility['metaKey'] ) ? sanitize_text_field( (string) $visibility['metaKey'] ) : '';
+				if ( ! Runtime_Policy::is_public_meta( $meta_key ) ) {
+					return false;
+				}
 				if ( '' !== $meta_key ) {
 					$expected      = isset( $visibility['metaValue'] ) ? (string) $visibility['metaValue'] : '';
 					$actual        = get_post_meta( $post_id, $meta_key, true );
@@ -822,8 +943,8 @@ class Grid_Renderer {
 	 * @param int    $grid_id      Grid ID.
 	 * @return array|null Pruned block array or null if hidden.
 	 */
-	private static function prune_conditional_blocks( $parsed_block, $post_id, $post_type, $grid_id ) {
-		if ( ! self::should_render_card_block( $parsed_block, $post_id, $post_type, $grid_id ) ) {
+	private static function prune_conditional_blocks( $parsed_block, $post_id, $post_type, $grid_id, $field_context = array() ) {
+		if ( ! self::should_render_card_block( $parsed_block, $post_id, $post_type, $grid_id, $field_context ) ) {
 			return null;
 		}
 
@@ -839,7 +960,7 @@ class Grid_Renderer {
 			foreach ( $parsed_block['innerContent'] as $chunk ) {
 				if ( null === $chunk ) {
 					if ( isset( $parsed_block['innerBlocks'][ $block_idx ] ) ) {
-						$pruned_child = self::prune_conditional_blocks( $parsed_block['innerBlocks'][ $block_idx ], $post_id, $post_type, $grid_id );
+						$pruned_child = self::prune_conditional_blocks( $parsed_block['innerBlocks'][ $block_idx ], $post_id, $post_type, $grid_id, $field_context );
 						if ( null !== $pruned_child ) {
 							$new_inner_blocks[]  = $pruned_child;
 							$new_inner_content[] = null;
@@ -856,7 +977,7 @@ class Grid_Renderer {
 		} else {
 			$filtered = array();
 			foreach ( $parsed_block['innerBlocks'] as $child ) {
-				$pruned_child = self::prune_conditional_blocks( $child, $post_id, $post_type, $grid_id );
+				$pruned_child = self::prune_conditional_blocks( $child, $post_id, $post_type, $grid_id, $field_context );
 				if ( null !== $pruned_child ) {
 					$filtered[] = $pruned_child;
 				}
@@ -930,7 +1051,8 @@ class Grid_Renderer {
 	 * @param bool  $is_preview Whether rendering in live preview mode.
 	 * @return string HTML output (<style> and <script>).
 	 */
-	public static function render_custom_code( $config, $grid_id, $is_preview = false ) {
+	public static function render_custom_code( $config, $grid_id, $is_preview = false, $instance_id = '' ) {
+		$instance_id = $instance_id ? $instance_id : 'gm-grid-' . $grid_id;
 		$custom_code = ! empty( $config['custom_code'] ) && is_array( $config['custom_code'] ) ? $config['custom_code'] : array();
 		$custom_css  = ! empty( $custom_code['css'] ) ? $custom_code['css'] : ( ! empty( $config['custom_css'] ) ? $config['custom_css'] : '' );
 		$custom_js   = ! empty( $custom_code['js'] ) ? $custom_code['js'] : ( ! empty( $config['custom_js'] ) ? $config['custom_js'] : '' );
@@ -943,9 +1065,9 @@ class Grid_Renderer {
 			$clean_css = preg_replace( '/<\/?style[^>]*>/i', '', $custom_css );
 
 			// Determine selector prefix for {{GRID}} or {{GRID_ID}}
-			$scope_selector = '#gm-grid-' . $grid_id;
+			$scope_selector = '#' . $instance_id;
 			if ( $is_preview || 0 === (int) $grid_id ) {
-				$scope_selector = '#gm-grid-' . $grid_id . ', [data-preview-mode="1"]';
+				$scope_selector = '#' . $instance_id . ', [data-preview-mode="1"]';
 			}
 
 			$compiled_css = str_replace( array( '{{GRID}}', '{{GRID_ID}}', '{{grid}}' ), $scope_selector, $clean_css );
@@ -969,7 +1091,7 @@ class Grid_Renderer {
 				'<script class="gm-grid-custom-js" data-grid-id="%1$s">
 (function() {
 	function gmInitCustom_%2$s() {
-		var grid = document.getElementById("gm-grid-%2$s") || document.querySelector(\'[data-grid-id="%2$s"]\');
+		var grid = document.getElementById(%5$s);
 		if (!grid) return;
 		try {
 			(function(gridEl, gridId) {
@@ -996,7 +1118,8 @@ class Grid_Renderer {
 				esc_attr( $grid_id ),
 				$safe_id,
 				$clean_js,
-				$int_id
+				$int_id,
+				wp_json_encode( $instance_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT )
 			);
 		}
 
@@ -1029,6 +1152,7 @@ class Grid_Renderer {
 					'nonce'     => wp_create_nonce( 'wp_rest' ),
 					'errorText' => __( 'Could not load posts. Please retry.', 'ajax-filter-posts' ),
 					'retryText' => __( 'Retry', 'ajax-filter-posts' ),
+					'countsUnavailableText' => __( 'Some filter counts are unavailable. You can still filter results.', 'ajax-filter-posts' ),
 					/* translators: %d: Number of visible grid items. */
 					'showingItemText' => __( 'Showing %d item.', 'ajax-filter-posts' ),
 					/* translators: %d: Number of visible grid items. */

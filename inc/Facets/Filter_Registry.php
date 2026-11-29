@@ -48,7 +48,7 @@ class Filter_Registry {
 	 * @param array $grid_config    Optional full grid configuration for scoped facet data.
 	 * @return string HTML.
 	 */
-	public static function render_facets( $facets, $grid_id, $runtime_params = array(), $is_preview = false, $layout = array(), $grid_config = array() ) {
+	public static function render_facets( $facets, $grid_id, $runtime_params = array(), $is_preview = false, $layout = array(), $grid_config = array(), $instance_id = '' ) {
 		self::ensure_defaults();
 
 		if ( empty( $facets ) || ! is_array( $facets ) ) {
@@ -58,10 +58,11 @@ class Filter_Registry {
 		$filter_pos   = ! empty( $layout['filter_position'] ) ? sanitize_key( $layout['filter_position'] ) : 'top';
 		$is_drawer    = in_array( $filter_pos, array( 'left_sidebar', 'right_sidebar', 'drawer' ), true );
 		$drawer_title = ! empty( $layout['drawer_button_label'] ) ? sanitize_text_field( $layout['drawer_button_label'] ) : __( 'Filters', 'ajax-filter-posts' );
+		$filter_id = $instance_id ? str_replace( 'gm-grid-', 'gm-filters-', $instance_id ) : 'gm-filters-' . $grid_id;
 
 		ob_start();
 		?>
-		<div id="gm-filters-<?php echo esc_attr( $grid_id ); ?>" class="gm-filters-wrap<?php echo $is_drawer ? ' gm-filters-panel' : ''; ?>" data-grid-id="<?php echo esc_attr( $grid_id ); ?>" role="region" aria-label="<?php esc_attr_e( 'Grid Filters', 'ajax-filter-posts' ); ?>">
+		<div id="<?php echo esc_attr( $filter_id ); ?>" class="gm-filters-wrap<?php echo $is_drawer ? ' gm-filters-panel' : ''; ?>" data-grid-id="<?php echo esc_attr( $grid_id ); ?>" role="region" aria-label="<?php esc_attr_e( 'Grid Filters', 'ajax-filter-posts' ); ?>">
 			<?php if ( $is_drawer ) : ?>
 				<div class="gm-filters-drawer-header">
 					<span class="gm-filters-drawer-title"><?php echo esc_html( $drawer_title ); ?></span>

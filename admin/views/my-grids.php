@@ -174,7 +174,7 @@ $is_pro                = function_exists( 'gridmaster_is_pro' ) && gridmaster_is
 			</form>
 
 			<button type="button" id="gm-import-grid-trigger" class="gm-btn gm-btn-secondary gm-btn-has-icon">
-				<span class="dashicons dashicons-upload"></span>
+				<span aria-hidden="true" class="dashicons dashicons-upload"></span>
 				<span><?php esc_html_e( 'Import JSON', 'ajax-filter-posts' ); ?></span>
 			</button>
 			<a href="<?php echo esc_url( admin_url( 'admin.php?page=gridmaster-builder' ) ); ?>" class="gm-btn gm-btn-primary gm-btn-has-icon">
@@ -492,117 +492,6 @@ $is_pro                = function_exists( 'gridmaster_is_pro' ) && gridmaster_is
 			});
 		});
 
-		var triggerBtn = document.getElementById('gm-import-grid-trigger');
-		var modal      = document.getElementById('gm-import-modal');
-		var closeBtn   = document.getElementById('gm-import-close');
-		var fileInput  = document.getElementById('gm-import-file');
-		var textArea   = document.getElementById('gm-import-json-text');
-		var submitBtn  = document.getElementById('gm-import-submit');
-		var statusEl   = document.getElementById('gm-import-status');
-
-		if (!triggerBtn || !modal) return;
-
-		function setModalOpen(open) {
-			modal.style.display = open ? 'block' : 'none';
-			modal.setAttribute('aria-hidden', open ? 'false' : 'true');
-			if (open && statusEl) {
-				statusEl.textContent = '';
-				statusEl.className = 'gm-import-status';
-			}
-		}
-
-		triggerBtn.addEventListener('click', function() {
-			setModalOpen(true);
-		});
-
-		if (closeBtn) {
-			closeBtn.addEventListener('click', function() {
-				setModalOpen(false);
-			});
-		}
-
-		modal.addEventListener('click', function(e) {
-			if (e.target === modal) setModalOpen(false);
-		});
-
-		document.addEventListener('keydown', function(e) {
-			if (e.key === 'Escape' && modal.style.display === 'block') {
-				setModalOpen(false);
-			}
-		});
-
-		if (fileInput && textArea) {
-			fileInput.addEventListener('change', function() {
-				var file = fileInput.files && fileInput.files[0];
-				if (!file) return;
-				var reader = new FileReader();
-				reader.onload = function(evt) {
-					textArea.value = String(evt.target.result || '');
-				};
-				reader.readAsText(file);
-			});
-		}
-
-		if (submitBtn && textArea) {
-			submitBtn.addEventListener('click', function() {
-				var raw = (textArea.value || '').trim();
-				if (!raw) {
-					if (statusEl) {
-						statusEl.textContent = '<?php echo esc_js( __( 'Please select a JSON file or paste exported JSON first.', 'ajax-filter-posts' ) ); ?>';
-						statusEl.style.color = '#dc2626';
-					}
-					return;
-				}
-
-				var parsed;
-				try {
-					parsed = JSON.parse(raw);
-				} catch (err) {
-					if (statusEl) {
-						statusEl.textContent = '<?php echo esc_js( __( 'Invalid JSON syntax.', 'ajax-filter-posts' ) ); ?>';
-						statusEl.style.color = '#dc2626';
-					}
-					return;
-				}
-
-				submitBtn.disabled = true;
-				if (statusEl) {
-					statusEl.textContent = '<?php echo esc_js( __( 'Importing...', 'ajax-filter-posts' ) ); ?>';
-					statusEl.style.color = '#475569';
-				}
-
-				fetch(gmRestUrl + 'grids/import', {
-					method: 'POST',
-					headers: {
-						'Content-Type': 'application/json',
-						'X-WP-Nonce': gmRestNonce
-					},
-					body: JSON.stringify(parsed)
-				})
-				.then(function(res) {
-					return res.json().then(function(body) {
-						if (!res.ok) throw new Error((body && body.message) || 'Import failed');
-						return body;
-					});
-				})
-				.then(function(body) {
-					if (statusEl) {
-						statusEl.textContent = '<?php echo esc_js( __( 'Imported successfully! Reloading…', 'ajax-filter-posts' ) ); ?> (' + (body.imported || 1) + ')';
-						statusEl.style.color = '#059669';
-					}
-					setTimeout(function() { window.location.reload(); }, 500);
-				})
-				.catch(function(err) {
-					if (statusEl) {
-						statusEl.textContent = err.message || '<?php echo esc_js( __( 'Import failed.', 'ajax-filter-posts' ) ); ?>';
-						statusEl.style.color = '#dc2626';
-					}
-				})
-				.finally(function() {
-					submitBtn.disabled = false;
-				});
-			});
-		}
 	}
 
 	if (document.readyState === 'loading') {
@@ -613,6 +502,33 @@ $is_pro                = function_exists( 'gridmaster_is_pro' ) && gridmaster_is
 })();
 </script>
 
+<?php
+wp_enqueue_script( 'gridmaster-import-review', GRIDMASTER_URL . '/admin/assets/import-review.js', array( 'wp-i18n' ), (string) filemtime( GRIDMASTER_PATH . '/admin/assets/import-review.js' ), true );
+wp_localize_script( 'gridmaster-import-review', 'gridmasterImport', array(
+	'restUrl' => esc_url_raw( rest_url( 'gridmaster/v2/' ) ),
+	'nonce' => wp_create_nonce( 'wp_rest' ),
+	'messages' => array(
+		'review' => __( 'Review compatibility', 'ajax-filter-posts' ),
+		'reviewing' => __( 'Reviewing compatibility…', 'ajax-filter-posts' ),
+		'changed' => __( 'Review this JSON before importing.', 'ajax-filter-posts' ),
+		'limit' => __( 'Choose JSON no larger than 5 MiB.', 'ajax-filter-posts' ),
+		'reading' => __( 'Reading JSON file…', 'ajax-filter-posts' ),
+		'readError' => __( 'The file could not be read. Try again or paste the JSON.', 'ajax-filter-posts' ),
+		'failed' => __( 'Compatibility review failed. Try again.', 'ajax-filter-posts' ),
+		'empty' => __( 'Choose a JSON file or paste an exported definition.', 'ajax-filter-posts' ),
+		'invalid' => __( 'Invalid JSON syntax.', 'ajax-filter-posts' ),
+		'invalidDefinition' => __( 'Some entries cannot be preserved by import. Correct their configuration or card data and review again.', 'ajax-filter-posts' ),
+		/* translators: 1: Grid entry number, 2: Compatibility issue. */
+		'issue' => __( 'Grid %1$d: %2$s', 'ajax-filter-posts' ),
+		'warnings' => __( 'Review the issues below. You may import to preserve these definitions, but unavailable features will not run until their dependencies are restored.', 'ajax-filter-posts' ),
+		'ready' => __( 'No missing dependencies were detected. Choose Import Grid to create the grids.', 'ajax-filter-posts' ),
+		'importing' => __( 'Importing… Wait for the result before closing.', 'ajax-filter-posts' ),
+		'uncertain' => __( 'The import result could not be confirmed. Check All Grids before retrying to avoid duplicates.', 'ajax-filter-posts' ),
+		/* translators: %d: Number of imported grids. */
+		'imported' => __( 'Imported %d grids. Reloading…', 'ajax-filter-posts' ),
+	),
+) );
+?>
 <div id="gm-import-modal" class="gm-modal-wrap" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="gm-import-modal-title">
 	<div class="gm-modal-inner">
 		<button type="button" id="gm-import-close" class="gm-modal-close" aria-label="<?php esc_attr_e( 'Close modal', 'ajax-filter-posts' ); ?>">
@@ -620,15 +536,19 @@ $is_pro                = function_exists( 'gridmaster_is_pro' ) && gridmaster_is
 		</button>
 		<div class="gm-modal-body" style="text-align:left;padding:28px 30px;">
 			<h2 id="gm-import-modal-title" style="margin:0 0 6px;"><?php esc_html_e( 'Import GridMaster Grid JSON', 'ajax-filter-posts' ); ?></h2>
-			<p class="description" style="margin:0 0 16px;"><?php esc_html_e( 'Upload a .gridmaster.json file exported from another site or paste the JSON payload below.', 'ajax-filter-posts' ); ?></p>
+			<p id="gm-import-help" class="description" style="margin:0 0 16px;"><?php esc_html_e( 'Choose an exported JSON file or paste a definition. Review supports up to 5 MiB and 100 grids.', 'ajax-filter-posts' ); ?></p>
 			<div style="margin-bottom:14px;">
+				<label for="gm-import-file"><?php esc_html_e( 'Exported JSON file', 'ajax-filter-posts' ); ?></label>
 				<input type="file" id="gm-import-file" accept=".json,application/json" style="width:100%;" />
 			</div>
-			<textarea id="gm-import-json-text" rows="8" placeholder="{&quot;format&quot;:&quot;gridmaster-grid-v2&quot;,&quot;grid&quot;:{...}}" style="width:100%;font-family:monospace;font-size:12px;padding:10px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box;"></textarea>
-			<div id="gm-import-status" class="gm-import-status" style="min-height:20px;margin:10px 0;font-size:13px;font-weight:500;"></div>
-			<div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px;">
-				<button type="button" id="gm-import-submit" class="gm-btn gm-btn-primary">
-					<span class="dashicons dashicons-upload"></span>
+			<label for="gm-import-json-text"><?php esc_html_e( 'Grid definition JSON', 'ajax-filter-posts' ); ?></label>
+			<textarea aria-describedby="gm-import-help" id="gm-import-json-text" rows="8" placeholder="{&quot;format&quot;:&quot;gridmaster-grid-v2&quot;,&quot;grid&quot;:{...}}" style="width:100%;font-family:monospace;font-size:12px;padding:10px;border:1px solid #cbd5e1;border-radius:6px;box-sizing:border-box;"></textarea>
+			<ul id="gm-import-issues" hidden></ul>
+			<div role="status" aria-live="polite" id="gm-import-status" class="gm-import-status" style="min-height:20px;margin:10px 0;font-size:13px;font-weight:500;"></div>
+			<div class="gm-import-actions">
+				<button type="button" id="gm-import-review" class="gm-btn gm-btn-secondary"><?php esc_html_e( 'Review compatibility', 'ajax-filter-posts' ); ?></button>
+				<button disabled type="button" id="gm-import-submit" class="gm-btn gm-btn-primary">
+					<span aria-hidden="true" class="dashicons dashicons-upload"></span>
 					<span><?php esc_html_e( 'Import Grid', 'ajax-filter-posts' ); ?></span>
 				</button>
 			</div>

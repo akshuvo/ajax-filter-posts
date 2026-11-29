@@ -1,6 +1,6 @@
 # GridMaster product discovery and development roadmap
 
-**Status: Proposed for product owner review · 2026-11-29.** This phase is documentation-only. No implementation milestone has begun; all future slices remain proposed. This is the authoritative roadmap for Free and Pro. [Pro-specific source audit](../../../gridmaster-pro/docs/product-roadmap-architecture-audit.md).
+**Status: Implementation authorized and underway · 2026-11-29.** GM-M01, GM-M02 and GM-M03 are implemented with local verification; broader certification remains open. GM-M04 is locally implemented with wider certification open; GM-M05 native CPT commerce and GM-M06 shared lifecycle/native preview slices are locally implemented; wider integration/theme certification remains open. GM-M15 diagnostics/current-contract/portable-review slices are locally implemented; other later adapters remain proposed. This is the authoritative roadmap for Free and Pro. See the [current execution log](15-implementation-log.md) and [Pro source audit](../../../gridmaster-pro/docs/product-roadmap-architecture-audit.md). The discovery evidence and original documentation-only manifest below are historical records of the completed research phase.
 
 ## Product vision and current maturity
 
@@ -41,13 +41,13 @@ The current product already includes a visual Gutenberg card builder, multiple l
 
 ## Milestone order and status
 
-All **24** milestones are Proposed, including GM-M00 owner acceptance of the delivered discovery. The first five implementation slices are **GM-M01 public contracts → GM-M02 bounded counts → GM-M03 manifests/builder → GM-M04 typed fields → GM-M05 Woo parity**. GM-M06 host certification is continuous after the relevant shared contracts, not a last-stage task.
+GM-M00 discovery is delivered and sequential implementation is authorized. GM-M01–04 are implemented with local checks; GM-M05 native CPT commerce and GM-M06 shared lifecycle/native previews are locally implemented; later milestones are proposed and their dependency/feasibility gates still apply. The first five implementation slices are **GM-M01 public contracts → GM-M02 bounded counts → GM-M03 manifests/builder → GM-M04 typed fields → GM-M05 Woo parity**. GM-M06 host certification is continuous after the relevant shared contracts, not a last-stage task.
 
 Then choose GM-M07 locale compatibility, GM-M08 EDD and GM-M09 WPJM according to target deployments. Public course adapters GM-M10/10.1 and events GM-M11 are independent later investments. GM-M04.1/04.2 field adapters reuse typed contracts. GM-M12/12.1/12.2 membership work is driven by safety/deployment need and moves earlier if a reproduced issue affects supported use. GM-M15 documents proven APIs after multiple consumers. GM-M13/13.1/13.2 custom/hybrid sources, GM-M14 property pilot and GM-M16 dependent facets remain gated by evidence/funding.
 
 Exact dependencies, estimates and every independently actionable brief are linked in the [milestone table](12-development-roadmap.md). This plan does not supersede historical PRDs/ADRs or certify their proposed designs as implemented.
 
-## Verification and limitations
+## Historical discovery verification and limitations
 
 Free `dev/e1a1e86` 3.4.26 and Pro `main/e113199` 1.2.5 were audited. Chrome read-only inspection found 13 saved grids, inspected existing/unsaved builder screens and settings, and rendered actual post/product/reels demos. Storefront 4.6.2 Woo geometry was checked at 1280/768/375px without measured horizontal overflow. A public unmatched search returned a truthful empty result. Guest interaction automation later timed out; filter/error/retry was not certified live.
 
@@ -55,9 +55,9 @@ Existing offline URL/meta/blueprint/storage/SKU/recount/quote checks passed; det
 
 ## Recommended immediate next task
 
-Owner review, then **[GM-M01-T01 characterization](milestones/GM-M01-public-contracts-and-safety.md)** on disposable fixtures: allowed query/field/context state, alternate layout REST permissions, missing required providers and repeated-grid identity. Agree invariants from that evidence before changing behavior. Do not begin implementation during this discovery phase.
+Continue [GM-M06 certification](milestones/GM-M06-host-compatibility.md) for actual vendor editors/theme pairs when fixtures are available, then [GM-M07 multilingual context](milestones/GM-M07-multilingual-context.md). Read the [execution checkpoint](15-implementation-log.md) for installed dependencies, locally passing slices and pending evidence gates. GM-M15 diagnostics, current contract examples and portable review are also locally verified. Continue under standing authorization without another milestone approval.
 
-## Exact documentation change manifest
+## Historical discovery documentation change manifest
 
 Only new Markdown documentation is intended. No pre-existing tracked file is intentionally changed. The full file manifest follows; verification results are appended after final checks.
 

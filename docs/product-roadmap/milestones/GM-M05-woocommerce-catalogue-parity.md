@@ -1,9 +1,9 @@
 # GM-M05 — WooCommerce catalogue, variation and action parity
 
-- Status: **Proposed — not implemented or verified**
+- Status: **Native CPT implementation locally verified; wider version/extension/scale certification open**
 - Estimate: 7–12 engineering days; excludes prerequisites and owner-review delay.
 - Complexity / risk: High commerce correctness/compatibility risk; no claim of every Woo extension support.
-- Authority: product owner; this document is future task scope, not implementation authorization.
+- Authority: product owner authorized sequential implementation without per-milestone approval.
 
 ## Objective and customer/business value
 
@@ -85,3 +85,11 @@ Supported product types/extensions, price/variation/visibility semantics, curren
 ## Definition of done
 
 All acceptance criteria have recorded passing evidence; security/performance/accessibility/Free-only and paired scenarios are complete for affected paths; docs and compatibility notes reflect actual behavior; both diffs are reviewed and whitespace clean; outstanding exclusions/limits are explicit. No commit, push, tag, release or publication without a separate request. See [continuous gates](README.md). Do not mark this milestone implemented because this planning document exists.
+
+## Current execution — 2026-11-29
+
+The native Woo fixture reproduces and verifies first Free/paired catalogue/action regressions. Shared visibility, stock-option respect, basic Ajax capability, real price output and public-REST guest-price rules are implemented. Preview purchase clicks are intercepted. Exact commands/results and remaining variation/price/count/extension work are in the [central execution log](../15-implementation-log.md). No owner product/grid/settings or dependency state was changed. This is not a completed commerce parity milestone.
+
+## Current implementation evidence — 2026-11-29
+
+See [PRD 0008](../../prd/0008-woocommerce-catalogue-parity.md) and the [execution log](../15-implementation-log.md): coherent selected-child cards, queries, candidate counts, bounds and sorting pass native Woo 11.3.1 disposable fixtures. Parent matching remains the default. Unsupported native policies/contexts or regenerating lookup indexes disable strict matching. Display conversion, paid product extensions and representative variable catalogue scale remain uncertified.

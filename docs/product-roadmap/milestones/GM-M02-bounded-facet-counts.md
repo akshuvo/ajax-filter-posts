@@ -1,9 +1,9 @@
 # GM-M02 — Bounded facet counts and query performance
 
-- Status: **Proposed — not implemented or verified**
+- Status: **Implemented — local verification passed; wider host/version QA remains open**
 - Estimate: 5–10 engineering days; excludes prerequisites and owner-review delay.
 - Complexity / risk: High performance/correctness risk; exact aggregation strategy depends on access/provider constraints.
-- Authority: product owner; this document is future task scope, not implementation authorization.
+- Authority: product owner authorized sequential implementation on 2026-11-29 without per-milestone approval.
 
 ## Objective and customer/business value
 
@@ -85,3 +85,7 @@ Count semantics, benchmark methodology/results, cache context/invalidation contr
 ## Definition of done
 
 All acceptance criteria have recorded passing evidence; security/performance/accessibility/Free-only and paired scenarios are complete for affected paths; docs and compatibility notes reflect actual behavior; both diffs are reviewed and whitespace clean; outstanding exclusions/limits are explicit. No commit, push, tag, release or publication without a separate request. See [continuous gates](README.md). Do not mark this milestone implemented because this planning document exists.
+
+## Implementation acceptance evidence — 2026-11-29
+
+See the [central execution log](../15-implementation-log.md) for implementation decisions, exact tests, benchmark measurements, changed-file manifest and remaining manual/version certification. No commit, release, plugin/theme toggle or existing saved-grid/settings edit was performed. Local evidence is not a blanket compatibility certification.

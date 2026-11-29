@@ -10,6 +10,7 @@ define( 'GRIDMASTER_ASSETS', GRIDMASTER_URL . '/assets/' );
 define( 'GRIDMASTER_VERSION', '2.0.0' );
 
 // Mock WordPress functions
+function wp_json_encode( $value, $flags = 0 ) { return json_encode( $value, $flags ); }
 if ( ! function_exists( 'sanitize_key' ) ) {
     function sanitize_key( $key ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( $key ) ); }
 }

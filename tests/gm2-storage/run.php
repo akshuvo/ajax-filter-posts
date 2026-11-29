@@ -26,6 +26,9 @@ namespace {
 	define( 'GRIDMASTER_URL', 'http://example.invalid/wp-content/plugins/ajax-filter-posts' );
 	define( 'GRIDMASTER_ASSETS', GRIDMASTER_URL . '/assets/' );
 	define( 'GRIDMASTER_PRO_LINK', 'https://addonmaster.com/post-grid-master-pro/' );
+	define( 'DAY_IN_SECONDS', 86400 );
+	function wp_salt( $scheme = '' ) { return 'offline-contract-fixture'; }
+	function is_post_type_viewable( $type ) { return in_array( $type, array( 'post', 'page', 'product' ), true ); }
 
 	/**
 	 * TEST-ONLY DOUBLE: Tracks WordPress hooks, shortcodes, enqueued styles, and password counter
@@ -879,7 +882,7 @@ namespace {
 				)
 			);
 			$public_atts_override = $this->extract_public_atts_json( $html_override );
-			$this->assert_same( 'gm-42', $public_atts_override['grid_id'], 'Overridden saved shortcode keeps deterministic grid_id="gm-42"' );
+			$this->assert_same( 'gm-42-2', $public_atts_override['grid_id'], 'Repeated saved shortcode has a distinct placement ID' );
 			$this->assert_same( '4', $public_atts_override['posts_per_page'], 'Explicit inline posts_per_page="4" overrides stored "6"' );
 			$this->assert_same( 'style-3', $public_atts_override['grid_style'], 'Explicit inline grid_style="style-3" overrides stored "style-2"' );
 			$this->assert_same( '20', $public_atts_override['excerpt_length'], 'Non-overridden stored excerpt_length="20" remains intact' );

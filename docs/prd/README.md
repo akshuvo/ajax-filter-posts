@@ -61,3 +61,17 @@ Clearly mark skipped checks and limitations.
 ## Out of scope
 Explicit exclusions to keep the work focused.
 ```
+
+- [0005 — Public grid contracts](0005-public-grid-contracts.md): Implemented; real-DB and local paired browser evidence, wider QA open.
+
+- [0006 — Content-source manifests](0006-content-source-manifests.md): GM-M03 implemented; registry, Builder and disposable portability/editor checks passed, wider certification open.
+
+- [0007 — Published typed fields](0007-published-typed-fields.md): GM-M04 locally implemented; publication/card/query consumers pass, real ACF/version QA open.
+
+- [0008 — WooCommerce catalogue parity](0008-woocommerce-catalogue-parity.md): Native CPT implementation locally verified on Woo 11.3.1; wider versions/extensions/scale open.
+
+- [0009 — Shared host lifecycle and compatibility](0009-host-lifecycle-and-compatibility.md): native previews/shared lifecycle locally verified; broader vendor/theme QA open.
+
+- [0010 — Read-only Site Health diagnostics](0010-read-only-site-health-diagnostics.md): GM-M15 diagnostics locally implemented; current examples/portable review also verified, wider SDK/agency QA open.
+
+- [0011 — Portable-definition compatibility review](0011-portable-definition-review.md): GM-M15 read-only review and existing import modal locally verified; separate-site certification open.

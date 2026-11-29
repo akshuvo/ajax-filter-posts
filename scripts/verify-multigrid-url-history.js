@@ -73,6 +73,9 @@ function browser( url = 'https://grid.test/?campaign=spring#results' ) {
 		querySelectorAll( selector ) { return this.children.flatMap( ( child ) => [ ...( child.matches( selector ) ? [ child ] : [] ), ...child.querySelectorAll( selector ) ] ); }
 		querySelector( selector ) { return this.querySelectorAll( selector )[ 0 ] || null; }
 		addEventListener( type, callback ) { ( this.listeners[ type ] ||= [] ).push( callback ); }
+		removeEventListener( type, callback ) { this.listeners[ type ] = ( this.listeners[ type ] || [] ).filter( item => item !== callback ); }
+		dispatchEvent( event ) { this.dispatch( event.type, event ); }
+		contains( node ) { return node === this || this.children.some( child => child.contains( node ) ); }
 		dispatch( type, properties = {} ) {
 			const event = { type, target: this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...properties };
 			for ( let element = this; element; element = element.parent ) ( element.listeners[ type ] || [] ).forEach( ( callback ) => callback( event ) );
@@ -95,8 +98,9 @@ function browser( url = 'https://grid.test/?campaign=spring#results' ) {
 	};
 	const window = { location, history, getComputedStyle( element ) { return { visibility: element.style.visibility || 'visible' }; }, addEventListener( type, callback ) { ( listeners[ type ] ||= [] ).push( callback ); } };
 	const requests = []; const timers = new Map(); let timerId = 0;
-	vm.runInNewContext( source.replace( '// Auto-initialize all grids on page load', 'window.testGrids = activeGrids;\n\t// Auto-initialize all grids on page load' ), {
+	vm.runInNewContext( source.replace( '// Host callers may initialize a placement without touching its siblings.', 'window.testGrids = activeGrids;\n\t// Host callers may initialize a placement without touching its siblings.' ), {
 		window, document, URL, URLSearchParams, AbortController,
+		CustomEvent: class { constructor( type, options ) { this.type = type; this.detail = options.detail; } },
 		setTimeout( callback ) { timers.set( ++timerId, callback ); return timerId; }, clearTimeout( id ) { timers.delete( id ); },
 		fetch( address, options ) { requests.push( { url: address, payload: JSON.parse( options.body ), signal: options.signal } ); return new Promise( () => {} ); },
 	} );

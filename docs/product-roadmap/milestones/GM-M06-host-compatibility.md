@@ -1,9 +1,9 @@
 # GM-M06 — Theme/editor compatibility certification
 
-- Status: **Proposed — not implemented or verified**. Conditional/deferred slices require the funding/evidence gates below.
+- Status: **Shared lifecycle/native preview slices locally implemented; broader host/theme certification open**. Conditional slices retain the evidence gates below.
 - Estimate: 6–10 days initial tier; later host slices 2–4 days each; excludes prerequisites and owner-review delay.
 - Complexity / risk: Medium–high; large version/host matrix.
-- Authority: product owner; this document is scope for a future session, not approval to implement.
+- Authority: product owner authorized sequential implementation without per-milestone approval.
 
 ## Objective and business/customer value
 
@@ -84,3 +84,11 @@ Update owning integration/compatibility docs, supported-version/mode table, fiel
 ## Definition of done
 
 All criteria have passing automated/manual evidence for the scoped version pairs; safety, scale, accessibility and backward compatibility gates pass; docs reflect actual supported behavior; both diffs are reviewed and clean; limitations/exclusions and not-run cases are explicit. No commit/push/tag/release without separate request. A proposal or successful spike alone is not a verified production integration. [Continuous gates](README.md) apply.
+
+## Current evidence and remaining certification — 2026-11-29
+
+[PRD 0009](../../prd/0009-host-lifecycle-and-compatibility.md) and the [execution log](../15-implementation-log.md) own the current contract. Live scoped lifecycle, shared host bridge, actual registered Gutenberg embed block in native BlockEditorProvider/BlockList and an unsaved iframe fixture pass. These exercise native block components inside the existing GridMaster admin; they do not certify every full post/FSE editor screen. Separate REST placements have unique generated IDs. Styles/dependencies are deterministic across repeated renders, and script URLs remain a manifest with no arbitrary loader/localization execution.
+
+Pro countdowns share one clock, clean up detached/destroyed placements and retain sibling/remount behavior. Existing event aliases and older Free fallback are retained. Storefront page smoke plus independent global-reset/RTL CSS geometry passes 1280/768/375/320px. The 340px host retains authored viewport columns (~97px in this fixture); no silent breakpoint policy migration was made. A future explicit container-breakpoint option remains open.
+
+Astra, block themes, Hello and real Elementor/Beaver canvases are installed but not exercised; paid hosts are unavailable. Synthetic host hooks are shared-contract evidence only. Firefox/WebKit executables are unavailable. These are open release certification, so GM-M06 is not marked fully verified.

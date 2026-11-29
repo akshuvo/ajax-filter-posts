@@ -49,6 +49,7 @@ $initial_data = array(
 	'metadata'       => array(
 		'post_types' => $formatted_pts,
 		'taxonomies' => $formatted_tax,
+		'sources'    => \GridMaster\Sources\Source_Registry::get_all(),
 	),
 	'canUnfilteredHtml' => current_user_can( 'unfiltered_html' ),
 );

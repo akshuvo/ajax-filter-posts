@@ -3622,6 +3622,16 @@ span.gridmaster-responsive-fields-devices-wrap.open .gridmaster-responsive-field
 	z-index: 100100;
 }
 
+#gm-import-modal .gm-modal-inner { max-height: 90vh; min-width: 0; overflow: auto; }
+#gm-import-modal label { display: block; margin-bottom: 6px; font-weight: 600; }
+#gm-import-modal .gm-import-status.is-error { color: #b32d2e; }
+#gm-import-modal .gm-import-status.is-success { color: #008a20; }
+#gm-import-modal #gm-import-issues { max-height: 220px; overflow: auto; margin: 12px 0; padding: 12px 12px 12px 30px; border: 1px solid #dba617; border-radius: 6px; background: #fcf9e8; list-style: disc; }
+#gm-import-modal #gm-import-issues[hidden] { display: none; }
+#gm-import-modal button:focus-visible, #gm-import-modal input:focus-visible, #gm-import-modal textarea:focus-visible { outline: 2px solid #2271b1; outline-offset: 2px; }
+#gm-import-modal button:disabled { opacity: .6; cursor: default; }
+#gm-import-modal .gm-import-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+
 .gm-modal-inner {
 	background-color: white;
 	border-radius: var(--gm-radius-xl);

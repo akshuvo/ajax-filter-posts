@@ -282,13 +282,16 @@ class Blocks {
 		);
 
 		foreach ( $field_blocks as $name => $block_def ) {
+			if ( in_array( $name, array( 'post-meta', 'featured-image', 'badge' ), true ) ) {
+				$block_def['attributes']['fieldId'] = array( 'type' => 'string', 'default' => '' );
+			}
 			register_block_type(
 				'gridmaster/' . $name,
 				array(
 					'api_version'     => 3,
 					'editor_script'   => 'gridmaster-blocks-editor',
 					'editor_style'    => 'gridmaster-blocks-editor',
-					'uses_context'    => array( 'postId', 'postType', 'gridmaster/gridId' ),
+					'uses_context'    => array( 'postId', 'postType', 'gridmaster/gridId', 'gridmaster/fieldDefinitions', 'gridmaster/fieldValues', 'gridmaster/commerce' ),
 					'attributes'      => $block_def['attributes'],
 					'render_callback' => array( $this, $block_def['callback'] ),
 				)
@@ -597,11 +600,35 @@ class Blocks {
 		}
 
 		// 1. Resolve source based on sourceType
-		if ( 'featured_image' === $source_type ) {
-			if ( has_post_thumbnail( $post_id ) ) {
+		if ( 'published_field' === $source_type ) {
+			if ( ! \GridMaster\Engine\Runtime_Policy::is_public_post( $post_id ) ) {
+				return '';
+			}
+			$field = $this->published_field( $attributes, $block, array( 'image' ) );
+			if ( ! $field ) {
+				return '';
+			}
+			$image = $field['result']['value'];
+			if ( 'missing' === $field['result']['state'] ) {
+				if ( ! $fallback_url ) { return ''; }
+				$image_src = $fallback_url;
+			} elseif ( ! empty( $image['id'] ) ) {
+				$image_html = wp_get_attachment_image( $image['id'], $size, false, $img_attrs );
+			} else {
+				$image_src = $image['url'];
+				$img_attrs['alt'] = $image['alt'];
+			}
+		} elseif ( 'featured_image' === $source_type ) {
+			$matched_image = absint( $block->context['gridmaster/commerce']['image_id'] ?? 0 );
+			if ( $matched_image ) {
+				$image_html = wp_get_attachment_image( $matched_image, $size, false, $img_attrs );
+			} elseif ( has_post_thumbnail( $post_id ) ) {
 				$image_html = get_the_post_thumbnail( $post_id, $size, $img_attrs );
 			}
 		} elseif ( 'custom_meta' === $source_type && ! empty( $meta_key ) ) {
+			if ( ! \GridMaster\Engine\Runtime_Policy::is_public_meta( $meta_key ) || ! \GridMaster\Engine\Runtime_Policy::is_public_post( $post_id ) ) {
+				return '';
+			}
 			$meta_val = get_post_meta( $post_id, $meta_key, true );
 			if ( is_numeric( $meta_val ) && $meta_val > 0 ) {
 				$image_html = wp_get_attachment_image( $meta_val, $size, false, $img_attrs );
@@ -640,7 +667,7 @@ class Blocks {
 			$image_html   = sprintf(
 				'<img src="%s" alt="%s" style="%s" class="gm-card-img%s" %s />',
 				esc_url( $image_src ),
-				esc_attr( get_the_title( $post_id ) ),
+				esc_attr( $img_attrs['alt'] ?? get_the_title( $post_id ) ),
 				$img_style,
 				$zoom_class,
 				$loading_attr
@@ -652,7 +679,7 @@ class Blocks {
 		}
 
 		$has_hover_img = false;
-		if ( ! empty( $attributes['wooHoverGalleryImage'] ) && function_exists( 'wc_get_product' ) ) {
+		if ( empty( $block->context['gridmaster/commerce']['variation_id'] ) && ! empty( $attributes['wooHoverGalleryImage'] ) && function_exists( 'wc_get_product' ) ) {
 			$product = wc_get_product( $post_id );
 			if ( $product ) {
 				$gallery_ids = $product->get_gallery_image_ids();
@@ -678,7 +705,7 @@ class Blocks {
 		if ( $is_link ) {
 			$image_html = sprintf(
 				'<a href="%s" aria-label="%s" style="display:block;">%s</a>',
-				esc_url( get_permalink( $post_id ) ),
+				esc_url( $block->context['gridmaster/commerce']['action_url'] ?? get_permalink( $post_id ) ),
 				esc_attr( get_the_title( $post_id ) ),
 				$image_html
 			);
@@ -881,10 +908,32 @@ class Blocks {
 	/**
 	 * Render Post Meta block.
 	 */
+	private function published_field( $attributes, $block, $types ) {
+		$id = $attributes['fieldId'] ?? '';
+		$definition = $block->context['gridmaster/fieldDefinitions'][ $id ] ?? null;
+		$value = $block->context['gridmaster/fieldValues'][ $id ] ?? null;
+		if ( ! is_array( $definition ) || ! is_array( $value ) || ! in_array( $definition['type'] ?? '', $types, true ) || ! in_array( $value['state'] ?? '', array( 'valid', 'missing' ), true ) ) {
+			return null;
+		}
+		return array( 'definition' => $definition, 'result' => $value );
+	}
+
 	public function render_post_meta( $attributes, $content, $block ) {
 		$post_id = $this->get_context_post_id( $attributes, $block );
 		if ( ! $post_id ) {
 			return '';
+		}
+		if ( isset( $attributes['fieldId'] ) && '' !== $attributes['fieldId'] ) {
+			if ( ! \GridMaster\Engine\Runtime_Policy::is_public_post( $post_id ) ) {
+				return '';
+			}
+			$field = $this->published_field( $attributes, $block, array( 'text', 'number', 'boolean', 'choice', 'date' ) );
+			if ( ! $field || '' === $field['result']['text'] ) {
+				return '';
+			}
+			$prefix = $attributes['prefix'] ?? '';
+			$key_html = '' === $prefix ? '<span class="gm-meta-key">' . esc_html( $field['definition']['label'] ) . '</span> ' : '';
+			return '<div class="gm-field gm-field-meta">' . $key_html . '<span class="gm-meta-val">' . esc_html( $prefix . $field['result']['text'] . ( $attributes['suffix'] ?? '' ) ) . '</span></div>';
 		}
 
 		$meta_key = ! empty( $attributes['metaKey'] ) ? sanitize_key( $attributes['metaKey'] ) : '';
@@ -897,7 +946,7 @@ class Blocks {
 		}
 
 		// Prevent unauthorized exposure of protected/internal post meta.
-		if ( is_protected_meta( $meta_key, 'post' ) && ! current_user_can( 'edit_post', $post_id ) ) {
+		if ( ! \GridMaster\Engine\Runtime_Policy::is_public_meta( $meta_key ) || ! \GridMaster\Engine\Runtime_Policy::is_public_post( $post_id ) ) {
 			return '';
 		}
 
@@ -1174,7 +1223,15 @@ class Blocks {
 		$is_preview = is_admin() || ( defined( 'REST_REQUEST' ) && REST_REQUEST && false !== strpos( isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '', '/preview' ) );
 		$label      = '';
 
-		if ( 'meta' === $badge_type && ! empty( $attributes['metaKey'] ) ) {
+		if ( 'published_field' === $badge_type ) {
+			if ( ! \GridMaster\Engine\Runtime_Policy::is_public_post( $post_id ) ) { return ''; }
+			$field = $this->published_field( $attributes, $block, array( 'text', 'number', 'boolean', 'choice', 'date' ) );
+			if ( ! $field || '' === $field['result']['text'] ) { return ''; }
+			$label = $field['result']['text'];
+		} elseif ( 'meta' === $badge_type && ! empty( $attributes['metaKey'] ) ) {
+			if ( ! \GridMaster\Engine\Runtime_Policy::is_public_meta( $attributes['metaKey'] ) || ! \GridMaster\Engine\Runtime_Policy::is_public_post( $post_id ) ) {
+				return '';
+			}
 			$meta_val = get_post_meta( $post_id, sanitize_key( $attributes['metaKey'] ), true );
 			if ( ! empty( $meta_val ) ) {
 				$label = is_array( $meta_val ) ? implode( ', ', $meta_val ) : (string) $meta_val;
@@ -1225,7 +1282,7 @@ class Blocks {
 			$label = ! empty( $attributes['text'] ) ? sanitize_text_field( $attributes['text'] ) : __( 'Featured', 'ajax-filter-posts' );
 		}
 
-		if ( empty( $label ) ) {
+		if ( '' === (string) $label ) {
 			return '';
 		}
 
@@ -1257,17 +1314,18 @@ class Blocks {
 	 */
 	public function render_free_product_price( $attributes, $content, $block ) {
 		$post_id = $this->get_context_post_id( $attributes, $block );
-		if ( ! $post_id ) {
+		if ( ! $post_id || ! \GridMaster\Engine\Runtime_Policy::is_public_post( $post_id ) ) {
 			return '';
 		}
 
-		$price_html = '$49.00';
+		$price_html = '';
 		if ( function_exists( 'wc_get_product' ) ) {
 			$product = wc_get_product( $post_id );
 			if ( $product ) {
 				$price_html = $product->get_price_html();
 			}
 		}
+		if ( '' === $price_html ) { return ''; }
 
 		$font_css = self::get_font_size_css( $attributes );
 		$style    = $font_css['style'];
@@ -1281,7 +1339,7 @@ class Blocks {
 			'<div class="%s"%s><span class="price">%s</span></div>',
 			esc_attr( $classes ),
 			$style_attr,
-			$price_html
+			wp_kses_post( $price_html )
 		);
 	}
 
@@ -1293,6 +1351,7 @@ class Blocks {
 		if ( ! $post_id ) {
 			return '';
 		}
+		if ( ! \GridMaster\Engine\Runtime_Policy::is_public_post( $post_id ) ) { return ''; }
 
 		$bg        = ! empty( $attributes['backgroundColor'] ) ? sanitize_text_field( $attributes['backgroundColor'] ) : '#2563eb';
 		$color     = ! empty( $attributes['textColor'] ) ? sanitize_hex_color( $attributes['textColor'] ) : '#ffffff';
@@ -1313,10 +1372,14 @@ class Blocks {
 		if ( function_exists( 'wc_get_product' ) ) {
 			$product = wc_get_product( $post_id );
 			if ( $product ) {
-				$btn_text = ! empty( $attributes['buttonText'] ) ? sanitize_text_field( $attributes['buttonText'] ) : $product->add_to_cart_text();
+				$native_type = $product->is_type( array( 'simple', 'variable', 'grouped', 'external' ) );
+				$btn_text = ! empty( $attributes['buttonText'] ) ? sanitize_text_field( $attributes['buttonText'] ) : ( $native_type ? $product->add_to_cart_text() : __( 'View product', 'ajax-filter-posts' ) );
+				$can_ajax = $product->is_type( 'simple' ) && $product->supports( 'ajax_add_to_cart' ) && $product->is_purchasable() && $product->is_in_stock();
+				if ( $can_ajax ) { wp_enqueue_script( 'wc-add-to-cart' ); }
 				return sprintf(
-					'<div class="gm-pro-field gm-add-to-cart"><a href="%s" class="gm-btn button add_to_cart_button ajax_add_to_cart" data-product_id="%d" style="%s">%s<span>%s</span></a></div>',
-					esc_url( $product->add_to_cart_url() ),
+					'<div class="gm-pro-field gm-add-to-cart"><a href="%s" class="gm-btn button add_to_cart_button%s" data-product_id="%d" data-quantity="1" style="%s">%s<span>%s</span></a></div>',
+					esc_url( $native_type ? $product->add_to_cart_url() : get_permalink( $post_id ) ),
+					$can_ajax ? ' ajax_add_to_cart' : '',
 					$product->get_id(),
 					$style,
 					$icon_html,
@@ -1325,19 +1388,13 @@ class Blocks {
 			}
 		}
 
-		$btn_text = ! empty( $attributes['buttonText'] ) ? sanitize_text_field( $attributes['buttonText'] ) : __( 'Add to Cart', 'ajax-filter-posts' );
-		return sprintf(
-			'<div class="gm-pro-field gm-add-to-cart"><a href="%s" class="gm-btn" style="%s">%s<span>%s</span></a></div>',
-			esc_url( get_permalink( $post_id ) ),
-			$style,
-			$icon_html,
-			esc_html( $btn_text )
-		);
+		return '';
 	}
 
 	/**
 	 * Render Shortcode block.
 	 */
+
 	public function render_shortcode( $attributes, $content, $block ) {
 		$post_id = $this->get_context_post_id( $attributes, $block );
 		if ( ! $post_id ) {

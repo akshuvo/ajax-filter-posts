@@ -1,9 +1,9 @@
 # GM-M04 — Typed native and ACF field discovery/rendering
 
-- Status: **Proposed — not implemented or verified**
+- Status: **Implemented locally — native editor/cards/query/counts and ACF API fixtures verified; real ACF/host/version QA open**
 - Estimate: 6–10 engineering days including shared native field work; excludes prerequisites and owner-review delay.
 - Complexity / risk: High data-exposure/type-mapping risk; complex fields remain explicitly unsupported.
-- Authority: product owner; this document is future task scope, not implementation authorization.
+- Authority: product owner authorized sequential implementation on 2026-11-29 without per-milestone approval.
 
 ## Objective and customer/business value
 
@@ -21,7 +21,7 @@ Out of scope: Repeater/subfield query engine, gallery editor, arbitrary meta bro
 
 ## Prerequisites and dependencies
 
-GM-M01 publication/access rules and GM-M03 field descriptors. GM-M02 count context; exact supported ACF versions/fixtures.
+GM-M01 publication/access rules and GM-M03 source capability manifests; typed field contracts belong to this milestone. GM-M02 count context; exact supported ACF versions/fixtures.
 
 ## Proposed architecture and relevant code
 
@@ -85,3 +85,7 @@ Public-field publication model, supported ACF types/storage/formats, Free/Pro bo
 ## Definition of done
 
 All acceptance criteria have recorded passing evidence; security/performance/accessibility/Free-only and paired scenarios are complete for affected paths; docs and compatibility notes reflect actual behavior; both diffs are reviewed and whitespace clean; outstanding exclusions/limits are explicit. No commit, push, tag, release or publication without a separate request. See [continuous gates](README.md). Do not mark this milestone implemented because this planning document exists.
+
+## Execution evidence — 2026-11-29
+
+T01–T03 implementation is present. [PRD 0007](../../prd/0007-published-typed-fields.md) owns the final publication/normalization/consumer contract and limits. Native publication, all three existing card consumers, conditional rules, Pro typed filters/sorting and recounts pass real-core/SQL fixtures. Live unsaved editor insertion/picker/preview/unpublication/mobile checks pass; all six block registration touchpoints pass. ACF is verified with API doubles only: exact real releases, custom storage, full theme/version/assistive-technology certification remain open. No installed dependency was toggled. Proceed to GM-M05 product oracles while retaining these release gates; do not describe this local implementation as blanket ACF/membership compatibility.

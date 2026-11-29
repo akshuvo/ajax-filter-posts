@@ -32,6 +32,8 @@
 	class GridInstance {
 		constructor( element ) {
 			this.container = element;
+			this.eventCleanups = [];
+			this.destroyed = false;
 			this.gridId = parseInt( element.getAttribute( 'data-grid-id' ), 10 );
 			this.itemsContainer = element.querySelector( '.gm-grid-items' );
 			this.filtersWrap = element.querySelector( '.gm-filters-wrap' );
@@ -63,6 +65,47 @@
 			}
 		}
 
+		listen( target, type, callback, options ) {
+			target.addEventListener( type, callback, options );
+			( this.eventCleanups ||= [] ).push( () => target.removeEventListener( type, callback, options ) );
+		}
+
+		destroy() {
+			if ( this.destroyed ) return;
+			this.destroyed = true;
+			this.cancelPendingFilters();
+			if ( this.activeAbortController ) this.activeAbortController.abort();
+			this.activeAbortController = null;
+			this.isLoading = false;
+			if ( this.closeDrawer ) this.closeDrawer();
+			if ( this.sliderCleanup ) this.sliderCleanup();
+			if ( this.reelsCleanup ) this.reelsCleanup();
+			if ( this.infiniteObserver ) this.infiniteObserver.disconnect();
+			if ( this.masonryResizeObserver ) this.masonryResizeObserver.disconnect();
+			if ( this.masonryFrame ) window.cancelAnimationFrame( this.masonryFrame );
+			this.masonryImageCleanups?.forEach( ( cleanup ) => cleanup() );
+			this.masonryImageCleanups?.clear();
+			this.eventCleanups?.forEach( ( cleanup ) => cleanup() );
+			this.eventCleanups = [];
+			this.container.querySelectorAll( 'video' ).forEach( ( video ) => video.pause() );
+			if ( this.itemsContainer ) this.setLoadingState( false, false );
+			if ( namespaceOwners.get( this.urlNamespace ) === this.container ) namespaceOwners.delete( this.urlNamespace );
+			activeGrids.delete( this.container );
+			document.dispatchEvent( new CustomEvent( 'gridmaster:destroyed', { detail: { gridId: this.gridId, container: this.container } } ) );
+		}
+
+		refresh() {
+			if ( this.destroyed ) return;
+			if ( this.container.getClientRects().length === 0 ) {
+				if ( this.sliderPause ) this.sliderPause();
+				this.container.querySelectorAll( 'video' ).forEach( ( video ) => video.pause() );
+				return;
+			}
+			if ( this.sliderRefresh ) this.sliderRefresh();
+			if ( this.reelsRefresh ) this.reelsRefresh();
+			this.layoutMasonry();
+		}
+
 		isPreviewMode() {
 			return this.container.getAttribute( 'data-preview-mode' ) === '1' || !! window.__gm_preview_mode;
 		}
@@ -73,7 +116,7 @@
 			}
 
 			// 1. Tab buttons (Supports single-select and multi-select chips)
-			this.filtersWrap.addEventListener( 'click', ( e ) => {
+			this.listen( this.filtersWrap, 'click', ( e ) => {
 				const btn = e.target.closest( '.gm-filter-btn' );
 				if ( ! btn ) return;
 
@@ -150,7 +193,7 @@
 			} );
 
 			// 2. Dropdown select
-			this.filtersWrap.addEventListener( 'change', ( e ) => {
+			this.listen( this.filtersWrap, 'change', ( e ) => {
 				const select = e.target.closest( '.gm-filter-select' );
 				if ( ! select ) return;
 
@@ -178,7 +221,7 @@
 			} );
 
 			// 3. Checkboxes & Pro Multi-Select Pills (<input> and <button>)
-			this.filtersWrap.addEventListener( 'change', ( e ) => {
+			this.listen( this.filtersWrap, 'change', ( e ) => {
 				const checkbox = e.target.closest( 'input.gm-filter-checkbox, input.gm-filter-checkbox-pill' );
 				if ( ! checkbox ) return;
 
@@ -206,7 +249,7 @@
 				this.fetchResults( false );
 			} );
 
-			this.filtersWrap.addEventListener( 'click', ( e ) => {
+			this.listen( this.filtersWrap, 'click', ( e ) => {
 				const pillBtn = e.target.closest( 'button.gm-filter-checkbox-pill' );
 				if ( ! pillBtn ) return;
 
@@ -242,7 +285,7 @@
 			} );
 
 			// 4. Radio buttons
-			this.filtersWrap.addEventListener( 'change', ( e ) => {
+			this.listen( this.filtersWrap, 'change', ( e ) => {
 				const radio = e.target.closest( '.gm-filter-radio' );
 				if ( ! radio ) return;
 
@@ -264,7 +307,7 @@
 			// 5. Keyword search (debounced) + Clear button
 			const searchInput = this.filtersWrap.querySelector( '.gm-filter-search' );
 			if ( searchInput ) {
-				searchInput.addEventListener( 'input', ( e ) => {
+				this.listen( searchInput, 'input', ( e ) => {
 					clearTimeout( this.searchTimeout );
 					this.searchTimeout = setTimeout( () => {
 						this.state.search = e.target.value.trim();
@@ -275,7 +318,7 @@
 					}, 350 );
 				} );
 			}
-			this.filtersWrap.addEventListener( 'click', ( e ) => {
+			this.listen( this.filtersWrap, 'click', ( e ) => {
 				const clearSearch = e.target.closest( '.gm-search-clear' );
 				if ( ! clearSearch ) return;
 				if ( searchInput ) {
@@ -322,10 +365,10 @@
 					onChange( low, high, absMin, absMax );
 				};
 
-				if ( minSlider ) minSlider.addEventListener( 'input', syncFromSliders );
-				if ( maxSlider ) maxSlider.addEventListener( 'input', syncFromSliders );
-				if ( minInput ) minInput.addEventListener( 'change', syncFromInputs );
-				if ( maxInput ) maxInput.addEventListener( 'change', syncFromInputs );
+				if ( minSlider ) this.listen( minSlider, 'input', syncFromSliders );
+				if ( maxSlider ) this.listen( maxSlider, 'input', syncFromSliders );
+				if ( minInput ) this.listen( minInput, 'change', syncFromInputs );
+				if ( maxInput ) this.listen( maxInput, 'change', syncFromInputs );
 
 				this.applyDualRangeVisuals(
 					facetEl,
@@ -372,7 +415,7 @@
 			} );
 
 			// 7. WooCommerce Attribute Swatch Filter Buttons (.gm-swatch-filter-btn)
-			this.filtersWrap.addEventListener( 'click', ( e ) => {
+			this.listen( this.filtersWrap, 'click', ( e ) => {
 				const swatchBtn = e.target.closest( '.gm-swatch-filter-btn' );
 				if ( ! swatchBtn ) return;
 
@@ -434,7 +477,7 @@
 			} );
 
 			// 8. WooCommerce Star Rating Filter Buttons (.gm-rating-filter-btn)
-			this.filtersWrap.addEventListener( 'click', ( e ) => {
+			this.listen( this.filtersWrap, 'click', ( e ) => {
 				const ratingBtn = e.target.closest( '.gm-rating-filter-btn' );
 				if ( ! ratingBtn ) return;
 
@@ -463,7 +506,7 @@
 			} );
 
 			// 9. WooCommerce Status Toggles (.gm-status-toggle-btn)
-			this.filtersWrap.addEventListener( 'click', ( e ) => {
+			this.listen( this.filtersWrap, 'click', ( e ) => {
 				const toggleBtn = e.target.closest( '.gm-status-toggle-btn' );
 				if ( ! toggleBtn ) return;
 
@@ -482,7 +525,7 @@
 			} );
 
 			// 10. WooCommerce Sort Dropdown (.gm-woo-sort-select)
-			this.filtersWrap.addEventListener( 'change', ( e ) => {
+			this.listen( this.filtersWrap, 'change', ( e ) => {
 				const sortSelect = e.target.closest( '.gm-woo-sort-select' );
 				if ( ! sortSelect ) return;
 
@@ -494,7 +537,7 @@
 			} );
 
 			// 11. Pro Date Range Inputs (.gm-date-from, .gm-date-to)
-			this.filtersWrap.addEventListener( 'change', ( e ) => {
+			this.listen( this.filtersWrap, 'change', ( e ) => {
 				const dateFrom = e.target.closest( '.gm-date-from' );
 				const dateTo = e.target.closest( '.gm-date-to' );
 				if ( ! dateFrom && ! dateTo ) return;
@@ -535,17 +578,17 @@
 				if ( debounce ) this.metaTimeout = setTimeout( submit, 300 );
 				else submit();
 			};
-			this.filtersWrap.addEventListener( 'input', ( e ) => {
+			this.listen( this.filtersWrap, 'input', ( e ) => {
 				const input = e.target.closest( 'input.gm-meta-input[type="text"]' );
 				if ( input ) updateMeta( input, true );
 			} );
-			this.filtersWrap.addEventListener( 'change', ( e ) => {
+			this.listen( this.filtersWrap, 'change', ( e ) => {
 				const input = e.target.closest( '.gm-meta-select, .gm-meta-checkbox, .gm-meta-radio' );
 				if ( input ) updateMeta( input, false );
 			} );
 
 			// 13. Active Filter Chips Removal & Clear All (.gm-facet-active-filters)
-			this.filtersWrap.addEventListener( 'click', ( e ) => {
+			this.listen( this.filtersWrap, 'click', ( e ) => {
 				const clearAllBtn = e.target.closest( '.gm-clear-all-filters' );
 				if ( clearAllBtn ) {
 					e.preventDefault();
@@ -636,7 +679,7 @@
 			// 14. Reset Filters button
 			const resetBtn = this.filtersWrap.querySelector( '.gm-btn-reset' );
 			if ( resetBtn ) {
-				resetBtn.addEventListener( 'click', () => {
+				this.listen( resetBtn, 'click', () => {
 					this.resetAllFilters();
 				} );
 			}
@@ -976,10 +1019,11 @@
 				this.filtersWrap.removeAttribute( 'aria-modal' );
 				toggleBtn.setAttribute( 'aria-expanded', 'false' );
 				if ( backdrop ) backdrop.hidden = true;
-				toggleBtn.focus();
+				if ( toggleBtn.isConnected ) toggleBtn.focus();
 			};
+			this.closeDrawer = closeDrawer;
 
-			toggleBtn.addEventListener( 'click', () => {
+			this.listen( toggleBtn, 'click', () => {
 				if ( this.filtersWrap.classList.contains( 'is-open' ) ) {
 					closeDrawer();
 				} else {
@@ -987,10 +1031,10 @@
 				}
 			} );
 
-			if ( closeBtn ) closeBtn.addEventListener( 'click', closeDrawer );
-			if ( backdrop ) backdrop.addEventListener( 'click', closeDrawer );
+			if ( closeBtn ) this.listen( closeBtn, 'click', closeDrawer );
+			if ( backdrop ) this.listen( backdrop, 'click', closeDrawer );
 
-			this.container.addEventListener( 'keydown', ( e ) => {
+			this.listen( this.container, 'keydown', ( e ) => {
 				if ( ! this.filtersWrap.classList.contains( 'is-open' ) ) return;
 				if ( e.key === 'Escape' ) {
 					e.preventDefault();
@@ -1007,6 +1051,36 @@
 			} );
 
 			this.updateDrawerFilterBadge();
+		}
+
+		updateFacetCountAvailability( unavailable, message ) {
+			if ( ! this.filtersWrap ) return;
+			this.filtersWrap.querySelectorAll( '.gm-facet[data-taxonomy]' ).forEach( ( facet ) => {
+				if ( ! unavailable.includes( facet.getAttribute( 'data-taxonomy' ) ) ) {
+					facet.querySelectorAll( '.gm-term-count, .gm-swatch-count' ).forEach( ( count ) => { count.hidden = false; } );
+					return;
+				}
+				facet.querySelectorAll( '.gm-term-count, .gm-swatch-count' ).forEach( ( count ) => { count.hidden = true; } );
+				facet.querySelectorAll( '.gm-term-hidden, .gm-term-empty' ).forEach( ( option ) => option.classList.remove( 'gm-term-hidden', 'gm-term-empty' ) );
+				facet.querySelectorAll( 'option' ).forEach( ( option ) => {
+					option.dataset.baseLabel ||= option.textContent.replace( /\s*\(\d+\)\s*$/, '' );
+					option.textContent = option.dataset.baseLabel;
+					option.hidden = false;
+					option.disabled = false;
+				} );
+				facet.querySelectorAll( '.gm-swatch-btn' ).forEach( ( option ) => { option.disabled = false; } );
+			} );
+			let notice = this.filtersWrap.querySelector( '.gm-facet-count-notice' );
+			if ( unavailable.length && ! notice ) {
+				notice = document.createElement( 'p' );
+				notice.className = 'gm-facet-count-notice';
+				notice.setAttribute( 'role', 'status' );
+				this.filtersWrap.appendChild( notice );
+			}
+			if ( notice ) {
+				notice.hidden = ! unavailable.length;
+				notice.textContent = unavailable.length ? ( message || window.gridmasterV2?.countsUnavailableText || 'Some filter counts are unavailable. You can still filter results.' ) : '';
+			}
 		}
 
 		updateFacetCounts( facetCounts, hideEmptyMap = {} ) {
@@ -1097,7 +1171,7 @@
 		}
 
 		initPagination() {
-			this.container.addEventListener( 'click', ( e ) => {
+			this.listen( this.container, 'click', ( e ) => {
 				// Numbered pagination or prev/next
 				const pageBtn = e.target.closest( '.gm-page-btn' );
 				if ( pageBtn ) {
@@ -1145,6 +1219,7 @@
 		}
 
 		fetchResults( append = false ) {
+			if ( this.destroyed ) return;
 			this.requestedStateSignature = stateSignature( this.state );
 			if ( this.activeAbortController ) {
 				this.activeAbortController.abort();
@@ -1183,6 +1258,13 @@
 			} catch ( e ) {}
 
 			let url;
+			let language = {};
+			try {
+				const value = JSON.parse( this.container.getAttribute( 'data-language' ) || '{}' );
+				if ( value && typeof value.provider === 'string' && typeof value.code === 'string' ) {
+					language = { provider: value.provider, code: value.code };
+				}
+			} catch ( e ) {}
 			let payload = {
 				page: this.state.page,
 				facets: this.state.facets,
@@ -1200,6 +1282,7 @@
 				date_to: this.state.date_to,
 				bookmarks: guestBookmarks,
 				context: gridContext,
+				language,
 			};
 
 			if ( isPreview && window.__gm_preview_data ) {
@@ -1276,6 +1359,9 @@
 						this.initVerticalReels();
 						this.layoutMasonry();
 
+						if ( Array.isArray( data.facet_counts_unavailable ) ) {
+							this.updateFacetCountAvailability( data.facet_counts_unavailable, data.facet_count_notice );
+						}
 						if ( data.facet_counts ) {
 							this.updateFacetCounts( data.facet_counts, data.facet_hide_empty || {} );
 						}
@@ -1292,7 +1378,7 @@
 					}
 				} )
 				.catch( ( err ) => {
-					if ( err.name !== 'AbortError' && controller === this.activeAbortController ) {
+					if ( ! this.destroyed && err.name !== 'AbortError' && controller === this.activeAbortController ) {
 						this.isLoading = false;
 						this.setLoadingState( false, append );
 						const error = document.createElement( 'div' );
@@ -1303,7 +1389,7 @@
 						const retry = document.createElement( 'button' );
 						retry.type = 'button';
 						retry.textContent = window.gridmasterV2?.retryText || 'Retry';
-						retry.addEventListener( 'click', () => this.fetchResults( append ) );
+						this.listen( retry, 'click', () => this.fetchResults( append ) );
 						error.append( message, retry );
 						this.container.appendChild( error );
 					}
@@ -1363,7 +1449,7 @@
 			// Native radios also group across wrappers when the saved grid ID repeats.
 			this.filtersWrap?.querySelectorAll( '.gm-filter-radio' ).forEach( ( radio ) => {
 				const name = radio.getAttribute( 'name' ) || 'gm-radio-' + radio.getAttribute( 'data-taxonomy' );
-				radio.setAttribute( 'name', name + '--' + namespace );
+				radio.setAttribute( 'name', name.replace( /(?:--g\d+_\d+)+$/, '' ) + '--' + namespace );
 			} );
 		}
 
@@ -1482,6 +1568,18 @@
 				this.sliderCleanup();
 				this.sliderCleanup = null;
 			}
+
+			const handlers = [];
+			const delayed = new Set();
+			const on = ( target, type, callback, options ) => {
+				target.addEventListener( type, callback, options );
+				handlers.push( () => target.removeEventListener( type, callback, options ) );
+			};
+			const defer = ( callback, milliseconds ) => {
+				const timer = setTimeout( () => { delayed.delete( timer ); callback(); }, milliseconds );
+				delayed.add( timer );
+				return timer;
+			};
 
 			const isSlider = this.container.classList.contains( 'gm-layout-slider' ) || this.container.getAttribute( 'data-layout' ) === 'slider';
 			if ( ! isSlider ) {
@@ -1618,7 +1716,7 @@
 					behavior: smooth ? 'smooth' : 'auto',
 				} );
 
-				setTimeout( hideNonVisibleCards, smooth ? 350 : 50 );
+				defer( hideNonVisibleCards, smooth ? 350 : 50 );
 			};
 
 			const nextSlide = () => {
@@ -1649,8 +1747,8 @@
 				pauseAutoplay();
 			};
 
-			if ( prevBtn ) prevBtn.addEventListener( 'click', onPrevClick );
-			if ( nextBtn ) nextBtn.addEventListener( 'click', onNextClick );
+			if ( prevBtn ) on( prevBtn, 'click', onPrevClick );
+			if ( nextBtn ) on( nextBtn, 'click', onNextClick );
 
 			// Build dots
 			if ( dotsWrap && cfg.dots ) {
@@ -1663,7 +1761,7 @@
 					dot.setAttribute( 'aria-label', `Go to slide ${idx + 1}` );
 					dot.setAttribute( 'aria-selected', idx === 0 ? 'true' : 'false' );
 					dot.setAttribute( 'tabindex', idx === 0 ? '0' : '-1' );
-					dot.addEventListener( 'click', () => {
+					on( dot, 'click', () => {
 						goToSlide( idx );
 						pauseAutoplay();
 					} );
@@ -1687,14 +1785,14 @@
 					goToSlide( slides.length - 1 );
 				}
 			};
-			track.addEventListener( 'keydown', onKeyDown );
+			on( track, 'keydown', onKeyDown );
 
 			let scrollTimeout = null;
 			const onScroll = () => {
 				if ( scrollTimeout ) clearTimeout( scrollTimeout );
 				scrollTimeout = setTimeout( hideNonVisibleCards, 100 );
 			};
-			track.addEventListener( 'scroll', onScroll, { passive: true } );
+			on( track, 'scroll', onScroll, { passive: true } );
 
 			// Dragging / Finger Tap Scrolling & Swiping Gestures
 			let isPointerDown = false;
@@ -1756,7 +1854,7 @@
 						goToSlide( getLeftMostIndex() );
 					}
 
-					setTimeout( () => {
+					defer( () => {
 						preventClick = false;
 						isDragging = false;
 					}, 60 );
@@ -1771,7 +1869,7 @@
 				if ( isDragging ) {
 					track.classList.remove( 'is-dragging' );
 					goToSlide( getLeftMostIndex() );
-					setTimeout( () => {
+					defer( () => {
 						preventClick = false;
 						isDragging = false;
 					}, 60 );
@@ -1787,19 +1885,20 @@
 				}
 			};
 
-			track.addEventListener( 'pointerdown', onPointerDown );
-			window.addEventListener( 'pointermove', onPointerMove );
-			window.addEventListener( 'pointerup', onPointerUp );
-			window.addEventListener( 'pointercancel', onPointerCancel );
-			track.addEventListener( 'click', onClickCapture, true );
+			on( track, 'pointerdown', onPointerDown );
+			on( window, 'pointermove', onPointerMove );
+			on( window, 'pointerup', onPointerUp );
+			on( window, 'pointercancel', onPointerCancel );
+			on( track, 'click', onClickCapture, true );
 
 			// Autoplay logic
 			let isPlaying = !! cfg.autoplay && ! window.matchMedia( '(prefers-reduced-motion: reduce)' ).matches;
 			let autoplayInterval = null;
 
 			const startAutoplay = () => {
-				if ( ! isPlaying || autoplayInterval ) return;
+				if ( ! isPlaying || autoplayInterval || this.container.getClientRects().length === 0 ) return;
 				autoplayInterval = setInterval( () => {
+					if ( this.container.getClientRects().length === 0 ) { stopAutoplay(); return; }
 					nextSlide();
 				}, Math.max( 1500, cfg.autoplay_speed || 3000 ) );
 			};
@@ -1826,14 +1925,14 @@
 
 			if ( cfg.autoplay ) {
 				if ( cfg.pause_on_hover ) {
-					this.container.addEventListener( 'mouseenter', onMouseEnter );
-					this.container.addEventListener( 'mouseleave', onMouseLeave );
+					on( this.container, 'mouseenter', onMouseEnter );
+					on( this.container, 'mouseleave', onMouseLeave );
 				}
-				this.container.addEventListener( 'focusin', onFocusIn );
-				this.container.addEventListener( 'focusout', onFocusOut );
+				on( this.container, 'focusin', onFocusIn );
+				on( this.container, 'focusout', onFocusOut );
 
 				if ( playPauseBtn ) {
-					playPauseBtn.addEventListener( 'click', () => {
+					on( playPauseBtn, 'click', () => {
 						isPlaying = ! isPlaying;
 						if ( isPlaying ) {
 							playPauseBtn.setAttribute( 'aria-label', 'Pause carousel autoplay' );
@@ -1856,22 +1955,19 @@
 				startAutoplay();
 			}
 
-			// Clean up function
+			this.sliderPause = stopAutoplay;
+			this.sliderRefresh = () => {
+				hideNonVisibleCards();
+				if ( ! this.container.contains( document.activeElement ) && ! ( cfg.pause_on_hover && this.container.matches( ':hover' ) ) ) startAutoplay();
+			};
 			this.sliderCleanup = () => {
 				stopAutoplay();
-				if ( prevBtn ) prevBtn.removeEventListener( 'click', onPrevClick );
-				if ( nextBtn ) nextBtn.removeEventListener( 'click', onNextClick );
-				track.removeEventListener( 'keydown', onKeyDown );
-				track.removeEventListener( 'scroll', onScroll );
-				track.removeEventListener( 'pointerdown', onPointerDown );
-				window.removeEventListener( 'pointermove', onPointerMove );
-				window.removeEventListener( 'pointerup', onPointerUp );
-				window.removeEventListener( 'pointercancel', onPointerCancel );
-				track.removeEventListener( 'click', onClickCapture, true );
-				this.container.removeEventListener( 'mouseenter', onMouseEnter );
-				this.container.removeEventListener( 'mouseleave', onMouseLeave );
-				this.container.removeEventListener( 'focusin', onFocusIn );
-				this.container.removeEventListener( 'focusout', onFocusOut );
+				clearTimeout( scrollTimeout );
+				delayed.forEach( ( timer ) => clearTimeout( timer ) );
+				delayed.clear();
+				handlers.forEach( ( cleanup ) => cleanup() );
+				this.sliderRefresh = null;
+				this.sliderPause = null;
 			};
 
 			// Initial visibility calculation
@@ -1982,6 +2078,10 @@
 
 			// Single-active video coordinator for vertical reels
 			const syncActiveVideos = () => {
+				if ( this.container.getClientRects().length === 0 ) {
+					this.container.querySelectorAll( 'video' ).forEach( ( video ) => video.pause() );
+					return;
+				}
 				const slides = getSlides();
 				const activeIdx = getCurrentIndex();
 
@@ -2068,7 +2168,7 @@
 			track.addEventListener( 'scroll', onScroll, { passive: true } );
 
 			// Initial sync on ready
-			setTimeout( () => {
+			const initialSync = setTimeout( () => {
 				syncActiveVideos();
 				if ( prevBtn ) {
 					prevBtn.disabled = true;
@@ -2076,7 +2176,11 @@
 				}
 			}, 100 );
 
+			this.reelsRefresh = () => { updateNavState(); syncActiveVideos(); };
 			this.reelsCleanup = () => {
+				clearTimeout( scrollDebounce );
+				clearTimeout( initialSync );
+				this.reelsRefresh = null;
 				if ( prevBtn ) prevBtn.removeEventListener( 'click', prevReel );
 				if ( nextBtn ) nextBtn.removeEventListener( 'click', nextReel );
 				track.removeEventListener( 'click', onRestartClick );
@@ -2096,15 +2200,11 @@
 				this.masonryResizeObserver = new ResizeObserver( () => this.layoutMasonry() );
 				this.masonryResizeObserver.observe( this.itemsContainer );
 			}
-			this.itemsContainer.querySelectorAll( 'img' ).forEach( ( img ) => {
-				if ( ! img.complete && ! img.dataset.gmMasonryBound ) {
-					img.dataset.gmMasonryBound = '1';
-					img.addEventListener( 'load', () => this.layoutMasonry(), { once: true } );
-				}
-			} );
+			this.watchMasonryImages();
 		}
 
 		layoutMasonry() {
+			if ( this.destroyed ) return;
 			const isMasonry = this.container.classList.contains( 'gm-layout-masonry' ) || this.container.getAttribute( 'data-layout' ) === 'masonry';
 			if ( ! isMasonry || ! this.itemsContainer ) return;
 
@@ -2117,7 +2217,10 @@
 				item.style.gridRowEnd = 'auto';
 			} );
 
-			window.requestAnimationFrame( () => {
+			if ( this.masonryFrame ) window.cancelAnimationFrame( this.masonryFrame );
+			this.masonryFrame = window.requestAnimationFrame( () => {
+				this.masonryFrame = null;
+				if ( this.destroyed ) return;
 				items.forEach( ( item ) => {
 					const card = item.querySelector( '.gm-card' ) || item;
 					const height = Math.ceil( card.getBoundingClientRect().height );
@@ -2126,36 +2229,48 @@
 				} );
 			} );
 
-			this.itemsContainer.querySelectorAll( 'img' ).forEach( ( img ) => {
-				if ( ! img.complete && ! img.dataset.gmMasonryBound ) {
-					img.dataset.gmMasonryBound = '1';
-					img.addEventListener( 'load', () => this.layoutMasonry(), { once: true } );
-				}
+			this.watchMasonryImages();
+		}
+		watchMasonryImages() {
+			this.masonryImageCleanups ||= new Map();
+			this.masonryImageCleanups.forEach( ( cleanup, image ) => {
+				if ( ! this.itemsContainer.contains( image ) ) { cleanup(); this.masonryImageCleanups.delete( image ); }
+			} );
+			this.itemsContainer.querySelectorAll( 'img' ).forEach( ( image ) => {
+				if ( image.complete || this.masonryImageCleanups.has( image ) ) return;
+				const onLoad = () => { this.masonryImageCleanups.delete( image ); this.layoutMasonry(); };
+				image.addEventListener( 'load', onLoad, { once: true } );
+				this.masonryImageCleanups.set( image, () => image.removeEventListener( 'load', onLoad ) );
 			} );
 		}
+
 	}
 
-	// Auto-initialize all grids on page load
-	function initAllGrids() {
-		document.querySelectorAll( '.gm-v2-grid' ).forEach( ( el ) => {
-			if ( ! activeGrids.has( el ) ) {
-				activeGrids.set( el, new GridInstance( el ) );
-			} else {
-				// Re-init slider, reels, or masonry if already existing
-				const inst = activeGrids.get( el );
-				if ( inst ) {
-					if ( inst.initSlider ) inst.initSlider();
-					if ( inst.initVerticalReels ) inst.initVerticalReels();
-					if ( inst.layoutMasonry ) inst.layoutMasonry();
-				}
+	// Host callers may initialize a placement without touching its siblings.
+	function initAllGrids( root = document ) {
+		root = root && typeof root.querySelectorAll === 'function' ? root : document;
+		activeGrids.forEach( ( instance, element ) => { if ( ! element.isConnected ) instance.destroy(); } );
+		const elements = [ ...( root.matches?.( '.gm-v2-grid' ) ? [ root ] : [] ), ...root.querySelectorAll( '.gm-v2-grid' ) ];
+		elements.forEach( ( element ) => {
+			let instance = activeGrids.get( element );
+			if ( instance && ( instance.itemsContainer !== element.querySelector( '.gm-grid-items' ) || instance.filtersWrap !== element.querySelector( '.gm-filters-wrap' ) ) ) {
+				instance.destroy();
+				instance = null;
 			}
+			if ( ! instance ) activeGrids.set( element, new GridInstance( element ) );
+			else instance.refresh();
+			if ( ! instance ) document.dispatchEvent( new CustomEvent( 'gridmaster:mounted', { detail: { gridId: parseInt( element.getAttribute( 'data-grid-id' ), 10 ), container: element } } ) );
 		} );
 	}
 
-	// Expose for builder preview
 	window.gridmasterInitAllSliders = initAllGrids;
 	window.gridmasterInitAllReels = initAllGrids;
 	window.gridmasterInit = initAllGrids;
+	window.gridmasterDestroy = ( root = document ) => {
+		activeGrids.forEach( ( instance, element ) => {
+			if ( element === root || root.contains?.( element ) ) instance.destroy();
+		} );
+	};
 
 	// Delegated Copy Link handler for social share
 	document.addEventListener( 'click', ( e ) => {

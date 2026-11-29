@@ -1,9 +1,9 @@
 # GM-M01 — Public contracts, access boundaries and instance identity
 
-- Status: **Proposed — not implemented or verified**
+- Status: **Implemented — local verification passed; wider host/version QA remains open**
 - Estimate: 8–15 engineering days, delivered as independently reviewable T01–T04 changes; excludes prerequisites and owner-review delay.
 - Complexity / risk: High correctness/security and legacy-regression risk; reproduce concerns before choosing fixes.
-- Authority: product owner; this document is future task scope, not implementation authorization.
+- Authority: product owner authorized sequential implementation on 2026-11-29 without per-milestone approval.
 
 ## Objective and customer/business value
 
@@ -21,7 +21,7 @@ Out of scope: No new third-party adapters, licensing redesign, storage rewrite o
 
 ## Prerequisites and dependencies
 
-GM-M00 owner approval. Disposable role/private/password fixtures and access to both current repositories.
+GM-M00 discovery delivered; sequential implementation authorized. Disposable role/private/password fixtures and access to both current repositories.
 
 ## Proposed architecture and relevant code
 
@@ -87,3 +87,7 @@ Current integration/compatibility docs, an approved feature PRD and ADR only for
 ## Definition of done
 
 All acceptance criteria have recorded passing evidence; security/performance/accessibility/Free-only and paired scenarios are complete for affected paths; docs and compatibility notes reflect actual behavior; both diffs are reviewed and whitespace clean; outstanding exclusions/limits are explicit. No commit, push, tag, release or publication without a separate request. See [continuous gates](README.md). Do not mark this milestone implemented because this planning document exists.
+
+## Implementation acceptance evidence — 2026-11-29
+
+See the [central execution log](../15-implementation-log.md) for implementation decisions, exact tests, benchmark measurements, changed-file manifest and remaining manual/version certification. No commit, release, plugin/theme toggle or existing saved-grid/settings edit was performed. Local evidence is not a blanket compatibility certification.

@@ -39,6 +39,16 @@ class Query_Builder {
 	 * @return \WP_Query
 	 */
 	public static function execute( $config = array(), $runtime_params = array() ) {
+		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) {
+			$result = \GridMaster\Integrations\Language_Context::run( $runtime_params['language'] ?? null, static function () use ( $config, $runtime_params ) {
+				return self::execute_in_language( $config, $runtime_params );
+			} );
+			return is_wp_error( $result ) ? new \WP_Query( array( 'post__in' => array( 0 ), 'posts_per_page' => 1, 'no_found_rows' => true ) ) : $result;
+		}
+		return self::execute_in_language( $config, $runtime_params );
+	}
+
+	private static function execute_in_language( $config, $runtime_params ) {
 		$args = self::build_args( $config, $runtime_params );
 
 		$query = new \WP_Query( $args );
@@ -76,6 +86,60 @@ class Query_Builder {
 			return array();
 		}
 		return array_values( array_unique( array_filter( array_map( 'absint', $raw ) ) ) );
+	}
+
+	/**
+	 * Compile the filtered catalogue as a single-ID SQL projection without executing it.
+	 * For trusted server-side aggregates only; never accept SQL from a browser.
+	 * Pagination/offset are presentation constraints and intentionally excluded.
+	 * Returns null for a non-SQL posts_pre_query provider, which needs its own aggregate API.
+	 *
+	 * @return string|null
+	 */
+	public static function matching_ids_sql( $config, $runtime_params = array() ) {
+		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) {
+			$result = \GridMaster\Integrations\Language_Context::run( $runtime_params['language'] ?? null, static function () use ( $config, $runtime_params ) {
+				return self::matching_ids_sql_in_language( $config, $runtime_params );
+			} );
+			return is_wp_error( $result ) ? null : $result;
+		}
+		return self::matching_ids_sql_in_language( $config, $runtime_params );
+	}
+
+	private static function matching_ids_sql_in_language( $config, $runtime_params ) {
+		global $wpdb;
+		if ( ! apply_filters( 'gridmaster_sql_scope_supported', true, $config, $runtime_params ) ) {
+			return null;
+		}
+		$args = self::build_args( $config, $runtime_params );
+		$args['fields'] = 'ids';
+		$args['posts_per_page'] = 1;
+		$args['nopaging'] = true;
+		$args['no_found_rows'] = true;
+		$args['cache_results'] = false;
+		$args['orderby'] = 'none';
+		unset( $args['offset'], $args['paged'] );
+		$query = new \WP_Query();
+		$supported = true;
+		$fields = static function ( $sql, $candidate ) use ( $query, $wpdb ) {
+			return $candidate === $query ? $wpdb->posts . '.ID' : $sql;
+		};
+		$stop = static function ( $posts, $candidate ) use ( $query, &$supported ) {
+			if ( $candidate !== $query ) {
+				return $posts;
+			}
+			$supported = null === $posts;
+			return array();
+		};
+		add_filter( 'posts_fields', $fields, PHP_INT_MAX, 2 );
+		add_filter( 'posts_pre_query', $stop, PHP_INT_MAX, 2 );
+		try {
+			$query->query( $args );
+		} finally {
+			remove_filter( 'posts_fields', $fields, PHP_INT_MAX );
+			remove_filter( 'posts_pre_query', $stop, PHP_INT_MAX );
+		}
+		return $supported && ! empty( $query->request ) ? $wpdb->remove_placeholder_escape( $query->request ) : null;
 	}
 
 	/**
@@ -191,8 +255,8 @@ class Query_Builder {
 		}
 
 		// Search keyword.
-		$search_query = ! empty( $runtime_params['search'] ) ? $runtime_params['search'] : $config['search'];
-		if ( ! empty( $search_query ) ) {
+		$search_query = '' !== (string) $config['search'] ? $config['search'] : ( isset( $runtime_params['search'] ) ? $runtime_params['search'] : '' );
+		if ( '' !== (string) $search_query ) {
 			$query_args['s'] = sanitize_text_field( $search_query );
 		}
 
@@ -233,6 +297,15 @@ class Query_Builder {
 		}
 
 		if ( 'current_archive' === $context_mode ) {
+			if ( ! empty( $context['post_type'] ) && empty( $context['post_id'] ) ) {
+				$archive_types = array_intersect( (array) $post_type, (array) $context['post_type'] );
+				if ( ! $archive_types ) {
+					$include_ids = array( 0 );
+				} else {
+					$post_type = 1 === count( $archive_types ) ? reset( $archive_types ) : array_values( $archive_types );
+					$query_args['post_type'] = $post_type;
+				}
+			}
 			if ( ! empty( $context['term_id'] ) && ! empty( $context['taxonomy'] ) ) {
 				$tax_queries[] = array(
 					'taxonomy' => sanitize_key( $context['taxonomy'] ),
@@ -240,9 +313,12 @@ class Query_Builder {
 					'terms'    => array( absint( $context['term_id'] ) ),
 					'operator' => 'IN',
 				);
-			} elseif ( ! empty( $context['author_id'] ) && empty( $config['author'] ) ) {
-				$query_args['author'] = absint( $context['author_id'] );
-			} elseif ( ! empty( $context['search_query'] ) && empty( $query_args['s'] ) ) {
+			} elseif ( ! empty( $context['author_id'] ) ) {
+				$query_args['author__in'] = array( absint( $context['author_id'] ) );
+				if ( empty( $config['author'] ) ) {
+					$query_args['author'] = absint( $context['author_id'] );
+				}
+			} elseif ( isset( $context['search_query'] ) && '' !== (string) $context['search_query'] && ! isset( $query_args['s'] ) ) {
 				$query_args['s'] = sanitize_text_field( $context['search_query'] );
 			}
 		} elseif ( 'related_posts' === $context_mode && ! empty( $context['post_id'] ) ) {
@@ -272,6 +348,8 @@ class Query_Builder {
 				$tax_queries[]           = $related_tax;
 			} elseif ( 1 === count( $related_tax ) ) {
 				$tax_queries[] = $related_tax[0];
+			} else {
+				$include_ids = array( 0 );
 			}
 		}
 
@@ -340,6 +418,16 @@ class Query_Builder {
 		 * @param array $config Grid query configuration.
 		 * @param array $runtime_params Runtime parameters.
 		 */
-		return apply_filters( 'gridmaster_query_args', $query_args, $config, $runtime_params );
+		$query_args = apply_filters( 'gridmaster_query_args', $query_args, $config, $runtime_params );
+		$query_args['post_type'] = $post_type;
+		if ( class_exists( '\GridMaster\Commerce\Woo_Catalog' ) ) { $query_args = \GridMaster\Commerce\Woo_Catalog::apply_visibility( $query_args, $config ); }
+		// Public cards have one visibility policy, independent of the current user's role.
+		$query_args['post_status'] = 'publish';
+		$query_args['has_password'] = false;
+		$query_args['suppress_filters'] = false;
+		$query_args['posts_per_page'] = $posts_per_page;
+		unset( $query_args['showposts'], $query_args['posts_per_archive_page'], $query_args['nopaging'] );
+		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) { $query_args = \GridMaster\Integrations\Language_Context::query_args( $query_args, $runtime_params['language'] ?? null ); }
+		return $query_args;
 	}
 }

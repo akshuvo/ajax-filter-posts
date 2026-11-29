@@ -1,4 +1,77 @@
+## Portable review — GM-M15
+
+Manager-only `POST /gridmaster/v2/grids/import/validate` is read-only and returns schema-1 `{total, ready, items:[{index, issues:[{code,message}]}]}`. It accepts current portable wrapper/direct/bundle shapes, reports missing capabilities without echoing definitions and never renders/query-executes imported data. Limits: 5 MiB, 100 entries, structural depth 32, 1,000 inspected card blocks per export and filters per grid. `ready` means no dependency issue was detected, not proof of query performance, content access policy or future dependency state.
+
+The existing import modal reviews first, keeps original parsed JSON and requires a separate Import action. Edits invalidate review; file/close changes cancel review/read work. Submitted imports are never represented as reversible cancellation and never auto-retried. Existing import/export routes and format remain unchanged; missing/unknown source/premium keys are retained. This is advisory metadata, not a public execution or import-authorization token.
+
+Current executable examples and contract boundaries are indexed in the [developer guide](developer-contracts.md).
+
+## Current host lifecycle and embed manifest — GM-M06
+
+`window.gridmasterInit(root = document)` includes the root itself and descendant grid placements, refreshes live controllers and replaces controllers whose item/filter roots changed. `window.gridmasterDestroy(root = document)` cancels requests/input/media work and releases only contained placements. Existing `gridmasterInitAllSliders`/`gridmasterInitAllReels` aliases remain. Hosts should pass their widget/canvas root on mount, reveal and removal. No global mutation observer is installed on ordinary frontend pages.
+
+Document events `gridmaster:mounted` and `gridmaster:destroyed` carry `{ gridId, container }`; mounted fires after a new controller is registered and destroyed after cleanup. Existing rendered/legacy events retain their signatures. Pro countdowns consume these events and retain disconnected-element cleanup for older Free/legacy hosts.
+
+`Embed_Helper::render_with_assets($grid_id, $placement_id = '')` returns the existing HTML/styles/scripts/edit_url shape. It captures that render's enqueues independently and resolves dependency URLs in order (with native registration versions), restoring the page queues in finally. Script URLs are a manifest: inline data/localizations are not an executable loader. Native block iframes without their own runtime show a styled static preview. Manager/editor embed-preview optionally accepts a bounded `placement` identity; this affects generated DOM/control IDs only, never saved grid identity or query permissions. Shortcodes and ordinary renders keep existing occurrence identities.
+
+## Shared native commerce/context additions — GM-M05, 2026-11-29
+
+Legacy `query.product_matching` remains absent/`parent`. Explicit `variation` requires the loaded `woo-variation-match` query capability and compatible native dependency; unavailable requirements produce an error without rewriting saved data. The Builder preserves source review and shows the optional native matching control. Filtering uses stored prices; cards use Woo display APIs. Free still renders its registered basic Pro-prefixed price/cart names; premium optional blocks may disappear without Pro.
+
+`Grid_Renderer::CARD_CONTEXT_API = 1` adds trusted server-only `gridmaster_card_contexts($contexts, WP_Query $query, $block_content)` once per bounded result page. Contexts are keyed by parent post ID; `gridmaster/commerce` is supplied to existing compatible blocks and is never serialized as a raw value map. Extensions own their dependency, public/access and child/attachment checks. Free does not load Pro adapters.
+
+`Term_Options::count_scope($sql, $taxonomy, $context = [])` keeps its two-argument contract and adds optional `{query, runtime}` context. Trusted `gridmaster_term_count_where($where, $taxonomy, $context)` can narrow candidate SQL to match source semantics; it must preserve the existing taxonomy/public scope. Both initial options and Pro recounts pass sibling state. `gridmaster_validate_public_runtime($result, $config, $runtime)` can refuse an otherwise valid request with `WP_Error`; it runs after core public validation and cannot override earlier rejection. Return exactly true for acceptance.
+
+Native product-specific implementation and callback decline rules remain in Pro's ADR 0003. No general remote data framework or membership support is implied. See [PRD 0008](prd/0008-woocommerce-catalogue-parity.md) for the exact implemented scope and certification limits.
+
+## Published typed fields — implemented local contract, 2026-11-29
+
+`config.dynamic_fields = {schema_version: 1, items: [...]}` is opt-in and per grid. Published items require stable local ID, `public: true`, provider (`native`/`acf`), public storage key, supported type and bounded format/choice/fallback data. Manager-only `POST /fields/validate` validates definitions without saving or reading values. Unknown container schemas remain retained and uneditable in older UI. No public metadata inventory is provided.
+
+Existing post-meta/image/badge blocks gain optional `fieldId`; absence preserves legacy raw keys. PHP renderer passes field definitions/resolved values in server-only `gridmaster/fieldDefinitions` / `gridmaster/fieldValues` context. Internal render methods accept optional trailing configuration/context arguments; old callers retain prior behavior. Editor settings `gridmasterFields` carry only the current publication list. Missing references omit decoration without falling back to raw keys. Typed `gmVisibility.fieldId` rules use canonical values and refuse unavailable/unpublished fields.
+
+Pro `facets[].field_id` and `query.field_sort` are read-adapted to supported storage constraints. Required unavailable references/providers fail closed. Saved config and context signatures remain original; no bulk rewrite occurs. Choice values remain distinct from labels; false maps to empty/zero storage, numbers use guarded `DECIMAL(30,8)` comparisons, and unsupported date/image/complex/empty-choice filtering is refused. Sort excludes missing/invalid numeric storage and adds an ID tie-breaker. ACF adapter supports selected post-meta scalar/image definitions through documented raw APIs; custom storage and real-version certification remain outside the current claim. See [PRD 0007](prd/0007-published-typed-fields.md).
+
+## Woo catalogue policy — GM-M05 initial slice
+
+Free `Woo_Catalog::apply_visibility()` wraps product queries with native visibility terms and stock-option policy. Legacy/default is catalogue; `query.product_visibility = search` is explicit. Pro avoids duplicate constraints when this helper exists. Native Free cart capability now follows simple/purchasable/in-stock/Ajax support; unavailable prices no longer get fabricated fallbacks. Public REST is not an authorized preview for guest hiding. Full variation/effective-price/count semantics remain [GM-M05 work](prd/0008-woocommerce-catalogue-parity.md).
+
+## Content source descriptors — GM-M03 (2026-11-29)
+
+`GridMaster\Sources\Source_Registry::register($id, $definition, $probe = null)` describes a **WP_Query-backed** source; it does not execute a provider or install dependencies. IDs are unique lowercase `namespace/name` slugs. Definitions allow `label`, `schema_version` (integer 1), `post_types` and `capabilities` (bounded slug arrays). Unknown private fields/callbacks are omitted from metadata. A private lazy probe returns `true` or `WP_Error('missing_dependency'|'unsupported_version')`; exceptions and other failures become a safe `provider_unavailable`. Resolution is memoized per request.
+
+Register through `gridmaster_register_content_sources` or directly after discovery. `get($id)` / `get_all()` project safe descriptors, including `available`, `reason`, `message`. `gridmaster_content_source_capabilities($capabilities, $id)` runs on each projection so late modules can add sanitized capabilities without rerunning probes. These trusted PHP hooks do not confer user/content access.
+
+Core identities are `wordpress/posts` and `woocommerce/products`. Basic capabilities are `wp-query`, `taxonomy`, `search`, `pagination`; Woo also declares existing Free getter-based `woo-fields`. Loaded extensions can add their exact facet handler IDs, `advanced-query`, `woo-query`, `card-actions`, `video-fields`, `woo-pro-fields`. `reset` needs no facet capability. The existing handler registration is still required. Card capabilities describe known Builder choices, not an authorization layer or typed field API.
+
+The manager-only `/meta-data` response and inline Builder metadata add `sources`. Explicit `config.source = {"id":"wordpress/posts","schema_version":1}` must resolve, permit configured post types/facets and enforce advanced/Woo query requirements. Omitted identity retains legacy behavior and remains omitted on ordinary saves. Unknown identities/extension bytes survive storage/export/import/duplication; unavailable or incompatible explicit sources fail closed before public rendering. Source selection reviews existing constraints/cards and can download the original draft; it only changes identity and required post types. No incompatible saved filters/cards are silently removed. Source-aware picker choices do not replace server validation.
+
 # Free integration surfaces
+
+## Current public contracts — GM-M01/02 (2026-11-29)
+
+The [execution log](product-roadmap/15-implementation-log.md) records actual evidence and limitations. Earlier dated sections describe historical baselines.
+
+- Saved-grid REST input is bounded and limited to saved controls. Unknown taxonomy/meta/sort choices, invalid manual values, malformed arrays/ranges and replaced fixed/archive searches fail with localized errors. Literal `0` remains valid. Missing sources/required advanced query providers return 503; missing grids return 404. Successful interactive responses use `Cache-Control: private, no-store`.
+- Initial/preview/results use one runtime policy. Archive/related previews without meaningful context do not substitute all posts. Context attributes include `_signature` and `_expires`; the HMAC binds the grid ID, definition and normalized page state for 48 hours. Tokens establish integrity, not user access. The frontend posts them in JSON and does not put them into filter URLs.
+- Legacy HTML AJAX retains its action/nonce/response protocol and carries `_gm_signature`/`_gm_expires` inside the existing `argsArray`. Serialized taxonomy input cannot overwrite arbitrary attributes. Page caches must expire before 48 hours; unsigned/expired pages require fresh HTML. Unsupported legacy fixed meta queries fail closed with admin migration guidance.
+- Published layout documents and their revisions/autosaves remain management-only through core REST; the REST base remains unchanged for managers. Public field reads do not inherit editing capabilities.
+- First server render keeps `gm-grid-ID`; later renders append `-N`. Saved `data-grid-id`, URL occurrence namespaces and events remain. Filter IDs/names and label/drawer targets are unique. Custom code accepts an optional instance ID while existing callers retain their default. Use `{{GRID}}` for custom CSS and `gridEl` for custom JS. Static author HTML IDs and third-party cached clones still need host QA.
+- Counts/options retain saved and sibling query restrictions and exclude only their own runtime facet. Pagination/offset are excluded from the catalogue universe. Parent terms count distinct matching posts in their subtrees. Initial source-scoped counts remain Free; Pro retains live contextual recounts. Boundaries are 12 recount taxonomies, 1,000 terms, 10,000 hierarchy edges, plus up to 100 selected-zero initial options. No per-option or catalogue-ID materialization is used by this aggregate.
+- Existing `html`, `success`, `facet_counts`, `facet_hide_empty` and hook signatures remain. Pro adds `facet_counts_unavailable` (taxonomy slugs) and localized `facet_count_notice`. The frontend hides stale totals and announces availability while preserving cards/usable choices. Query failures and partial/unavailable counts are not cached.
+
+Trusted PHP extension contracts (not public request fields):
+
+| Hook / helper | Contract |
+| --- | --- |
+| `gridmaster_query_capabilities` | Filter an array of loaded capability slugs. `advanced-query` declares enforcement of saved advanced constraints. A version constant alone is insufficient. |
+| `gridmaster_public_runtime_rules` | Filter `(rules, full_config)` after saved controls are inspected. Taxonomy rules are `rules.facets[taxonomy] = [facet_definition, ...]`; meta/range rules map saved keys to facet definitions; search/range/toggle permissions are booleans; orderby is a list. Only grant capabilities explicitly present in the saved grid. Duplicate taxonomy controls grant the union of their enabled terms. |
+| `gridmaster_sql_scope_supported` | Filter `(supported, query_config, runtime)`; return false when access/result semantics cannot be expressed in SQL. |
+| `Query_Builder::matching_ids_sql` | Trusted query config/runtime to single-ID SQL or null. Compiles native WP_Query filters, short-circuits execution, omits paging/offset/order and declines non-SQL `posts_pre_query` providers. Never expose SQL publicly. |
+| `gridmaster_facet_recount_cache_context` | Pro filters `(context, full_config, runtime)`. Defaults include viewer, locale and currency; include any additional implicit context or declare personalization. |
+
+`posts_results`/`the_posts` access processing is outside a SQL projection. An access adapter must decline SQL counts unless its restrictions are enforced in the query. Arbitrary membership, multilingual and currency products are not certified by these hooks. Existing server query hooks remain trusted code; this is not a PHP sandbox.
+
 
 ## Builder follow-up contract — 2026-11-05
 
@@ -71,3 +144,7 @@ Related: [compatibility and ownership](free-pro-compatibility.md).
 ## Proposed GridMaster 2.0 design
 
 The [initial redesign package](gridmaster-2.0/README.md) records new proposals dated 2026-11-04. It does not replace the observed runtime contracts above or certify a new version pair; no redesign feature is implemented by those documents.
+
+Malformed entry/configuration/card data disables UI import because the older importer would skip or replace it. Availability warnings still allow preserving valid unknown definitions. The programmatic import contract remains unchanged.
+
+Legacy embed fallback forwards host identity as optional fourth `Shortcode::render_shortcode($atts, $content, $tag, $placement)` argument. Normal WordPress callback content/tag slots and ordinary shortcode occurrence identities are preserved. This identity addition does not certify legacy jQuery/Slick teardown.

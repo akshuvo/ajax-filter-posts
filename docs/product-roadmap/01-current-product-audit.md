@@ -1,5 +1,7 @@
 # Current product and architecture audit
 
+Historical discovery baseline. GM-M01/02 subsequently changed the public-state, field, layout REST, identity and count paths; see [current implementation evidence](15-implementation-log.md). Unchanged research findings remain proposals, not verified integrations.
+
 Date: 2026-11-29. Evidence baseline: Free `dev` / `e1a1e86` / 3.4.26; Pro `main` / `e113199` / 1.2.5. Both working trees were clean at discovery start. This is a research record, not a compatibility certification. See [sources](13-research-sources.md) for evidence labels and external limitations.
 
 ## Product maturity
