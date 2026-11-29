@@ -1,0 +1,112 @@
+# GridMaster product discovery and development roadmap
+
+**Status: Proposed for product owner review · 2026-11-29.** This phase is documentation-only. No implementation milestone has begun; all future slices remain proposed. This is the authoritative roadmap for Free and Pro. [Pro-specific source audit](../../../gridmaster-pro/docs/product-roadmap-architecture-audit.md).
+
+## Product vision and current maturity
+
+Over the next 12–24 months, become a dependable WordPress content-discovery layer: native block cards, understandable filtering, correct source semantics, accessible responsive interaction and independently registered integrations. Keep public post/CPT content and WooCommerce excellent while adding a small number of useful native adapters.
+
+The current product already includes a visual Gutenberg card builder, multiple layouts (including masonry/metro/carousel/reels), configurable facets, namespaced URL state, reusable patterns/blueprints, import/export/duplication, several native page-builder embeds and substantial Woo functionality. Current runtime goes beyond older architecture baselines. Its main gaps are consistency/security evidence, bounded facet-count work, typed field discovery and systematic compatibility certification.
+
+## Key findings and priorities
+
+1. Harden saved-query/access/context contracts and repeated-grid DOM identity before broadening supported sources.
+2. Improve existing count scalability and cache-context evidence before introducing indexing or blanket HTML caching.
+3. Reuse current registries/hooks, WP_Query, card document and frontend controller; add small capability/field descriptors first.
+4. Typed native/ACF fields are the strongest reusable missing capability. Woo is an improvement investment; EDD and WP Job Manager are smaller new verticals.
+5. Tutor/LearnDash public courses and TEC occurrence-aware events are plausible later expansions. Personalized progress and recurrence require separate access/identity contracts.
+6. Many plugins need compatibility layers, not new grid types. Custom tables and API-backed products cannot be treated as ordinary postmeta.
+7. Preserve all existing Free features. Pro funds native domain semantics; safety, language and baseline host compatibility remain shared obligations.
+8. Thirty-seven integration candidates are scored with explicit uncertainty. Market/commercial scores are hypotheses, not customer or revenue data.
+
+## Navigation
+
+| Document | Purpose |
+| --- | --- |
+| [01 — Current product audit](01-current-product-audit.md) | Source-backed implementation inventory, architecture, live observations, persona assessment and debt |
+| [02 — Market and competitors](02-market-and-competitor-research.md) | Official product/pricing/integration/demo/changelog/feedback evidence and differentiation |
+| [03 — Plugin ecosystem](03-plugin-integration-research.md) | 37 classified candidates, models/APIs, capabilities, risks, Free/Pro implications and unknowns |
+| [04 — Priority matrix](04-integration-priority-matrix.md) | Weighted scoring, effort, burden, confidence and milestone routing |
+| [05 — Integration architecture](05-integration-architecture.md) | Small registry/typed-field proposal and optional provider contracts/diagram |
+| [06 — Builder UX](06-builder-ux-strategy.md) | Source-aware current builder, progressive disclosure and user journeys |
+| [07 — Themes](07-theme-compatibility.md) | Scoped CSS assessment, evidence labels and proposed theme test matrix |
+| [08 — Page builders/editors](08-page-builder-compatibility.md) | Existing embeds, host lifecycle strategy and certification priorities |
+| [09 — Feature opportunities](09-feature-opportunities.md) | Existing versus missing capabilities, top ten outcomes and deliberate deferrals |
+| [10 — Free versus Pro](10-free-vs-pro-strategy.md) | Sustainable boundaries and deactivation/upgrade preservation |
+| [11 — Testing strategy](11-compatibility-testing-strategy.md) | Actual checks, limitations and proposed version/fixture/QA framework |
+| [12 — Development roadmap](12-development-roadmap.md) | All 24 milestone briefs, dependency graph, order, estimates and investment windows |
+| [13 — Sources](13-research-sources.md) | Access dates, versions/adoption snapshots, claim scope and research limits |
+| [14 — Decisions/open questions](14-decisions-and-open-questions.md) | Answers to all 16 strategic questions; proposed decisions and resolution gates |
+| [Milestone execution gates](milestones/README.md) | Shared safety, compatibility, block-registration and definition-of-done obligations |
+
+## Milestone order and status
+
+All **24** milestones are Proposed, including GM-M00 owner acceptance of the delivered discovery. The first five implementation slices are **GM-M01 public contracts → GM-M02 bounded counts → GM-M03 manifests/builder → GM-M04 typed fields → GM-M05 Woo parity**. GM-M06 host certification is continuous after the relevant shared contracts, not a last-stage task.
+
+Then choose GM-M07 locale compatibility, GM-M08 EDD and GM-M09 WPJM according to target deployments. Public course adapters GM-M10/10.1 and events GM-M11 are independent later investments. GM-M04.1/04.2 field adapters reuse typed contracts. GM-M12/12.1/12.2 membership work is driven by safety/deployment need and moves earlier if a reproduced issue affects supported use. GM-M15 documents proven APIs after multiple consumers. GM-M13/13.1/13.2 custom/hybrid sources, GM-M14 property pilot and GM-M16 dependent facets remain gated by evidence/funding.
+
+Exact dependencies, estimates and every independently actionable brief are linked in the [milestone table](12-development-roadmap.md). This plan does not supersede historical PRDs/ADRs or certify their proposed designs as implemented.
+
+## Verification and limitations
+
+Free `dev/e1a1e86` 3.4.26 and Pro `main/e113199` 1.2.5 were audited. Chrome read-only inspection found 13 saved grids, inspected existing/unsaved builder screens and settings, and rendered actual post/product/reels demos. Storefront 4.6.2 Woo geometry was checked at 1280/768/375px without measured horizontal overflow. A public unmatched search returned a truthful empty result. Guest interaction automation later timed out; filter/error/retry was not certified live.
+
+Existing offline URL/meta/blueprint/storage/SKU/recount/quote checks passed; details in [testing](11-compatibility-testing-strategy.md). No real-DB scale benchmark, live Free-only toggle, protected-member fixture, purchase/mail/license operation, full host-editor matrix or representative customer survey was performed. Other plugins/themes were not installed, toggled or changed. No saved grid/settings or application code was modified.
+
+## Recommended immediate next task
+
+Owner review, then **[GM-M01-T01 characterization](milestones/GM-M01-public-contracts-and-safety.md)** on disposable fixtures: allowed query/field/context state, alternate layout REST permissions, missing required providers and repeated-grid identity. Agree invariants from that evidence before changing behavior. Do not begin implementation during this discovery phase.
+
+## Exact documentation change manifest
+
+Only new Markdown documentation is intended. No pre-existing tracked file is intentionally changed. The full file manifest follows; verification results are appended after final checks.
+
+```text
+docs/product-roadmap/01-current-product-audit.md
+docs/product-roadmap/02-market-and-competitor-research.md
+docs/product-roadmap/03-plugin-integration-research.md
+docs/product-roadmap/04-integration-priority-matrix.md
+docs/product-roadmap/05-integration-architecture.md
+docs/product-roadmap/06-builder-ux-strategy.md
+docs/product-roadmap/07-theme-compatibility.md
+docs/product-roadmap/08-page-builder-compatibility.md
+docs/product-roadmap/09-feature-opportunities.md
+docs/product-roadmap/10-free-vs-pro-strategy.md
+docs/product-roadmap/11-compatibility-testing-strategy.md
+docs/product-roadmap/12-development-roadmap.md
+docs/product-roadmap/13-research-sources.md
+docs/product-roadmap/14-decisions-and-open-questions.md
+docs/product-roadmap/README.md
+docs/product-roadmap/milestones/GM-M00-discovery.md
+docs/product-roadmap/milestones/GM-M01-public-contracts-and-safety.md
+docs/product-roadmap/milestones/GM-M02-bounded-facet-counts.md
+docs/product-roadmap/milestones/GM-M03-integration-readiness.md
+docs/product-roadmap/milestones/GM-M04-typed-native-acf-fields.md
+docs/product-roadmap/milestones/GM-M04.1-metabox-fields.md
+docs/product-roadmap/milestones/GM-M04.2-pods-post-fields.md
+docs/product-roadmap/milestones/GM-M05-woocommerce-catalogue-parity.md
+docs/product-roadmap/milestones/GM-M06-host-compatibility.md
+docs/product-roadmap/milestones/GM-M07-multilingual-context.md
+docs/product-roadmap/milestones/GM-M08-edd-catalogues.md
+docs/product-roadmap/milestones/GM-M09-wp-job-manager.md
+docs/product-roadmap/milestones/GM-M10-tutor-course-catalogue.md
+docs/product-roadmap/milestones/GM-M10.1-learndash-course-catalogue.md
+docs/product-roadmap/milestones/GM-M11-events-calendar-occurrences.md
+docs/product-roadmap/milestones/GM-M12-pmpro-access.md
+docs/product-roadmap/milestones/GM-M12.1-memberpress-access.md
+docs/product-roadmap/milestones/GM-M12.2-rcp-access.md
+docs/product-roadmap/milestones/GM-M13-optional-result-provider.md
+docs/product-roadmap/milestones/GM-M13.1-fluentcart-products.md
+docs/product-roadmap/milestones/GM-M13.2-surecart-feasibility.md
+docs/product-roadmap/milestones/GM-M14-property-listing-pilot.md
+docs/product-roadmap/milestones/GM-M15-developer-diagnostics.md
+docs/product-roadmap/milestones/GM-M16-dependent-facets.md
+docs/product-roadmap/milestones/README.md
+../gridmaster-pro/docs/product-roadmap-architecture-audit.md
+```
+
+## Final documentation verification
+
+On 2026-11-29, all 41 new Markdown files passed fence/trailing-whitespace checks; 201 local/companion links resolved. The 37 candidate IDs matched all 37 score rows, weighted arithmetic was recalculated, and all 24 milestone briefs contained the required planning/acceptance sections and Proposed status.
+
+Both repositories passed `git diff --check`. Because the new docs are untracked, each new file was additionally checked with `git diff --no-index --check -- /dev/null <file>`; no whitespace errors were found. Both tracked and staged diffs remained empty, and every new file was Markdown. Initial working trees were clean; no pre-existing tracked file, application code or configuration was changed. All nine selected existing offline check commands passed; see the testing document for exact commands and limits. PHP/JS changed-file parsing was inapplicable because no PHP/JS was modified. No application test, dependency or test infrastructure was added, and no commit/push/tag/release was performed.
