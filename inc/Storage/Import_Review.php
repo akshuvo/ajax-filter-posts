@@ -47,7 +47,7 @@ class Import_Review {
 					if ( is_array( $query ) ) {
 						$types = $query['post_type'] ?? 'post';
 						$types = is_string( $types ) ? array_map( 'trim', explode( ',', $types ) ) : $types;
-						if ( ! is_array( $types ) || ! $types || count( $types ) > 20 || array_filter( $types, static function ( $type ) { return ! is_string( $type ) || ! post_type_exists( $type ) || ! is_post_type_viewable( get_post_type_object( $type ) ); } ) ) { $issue( 'post_type_unavailable', __( 'A selected public post type is unavailable.', 'ajax-filter-posts' ) ); }
+						if ( ! is_array( $types ) || ! $types || count( $types ) > 20 || array_filter( $types, static function ( $type ) { return ! is_string( $type ) || ! \GridMaster\Engine\Runtime_Policy::is_public_type( $type ); } ) ) { $issue( 'post_type_unavailable', __( 'A selected public post type is unavailable.', 'ajax-filter-posts' ) ); }
 						if ( 'variation' === ( $query['product_matching'] ?? '' ) && ! in_array( 'woo-variation-match', $capabilities, true ) ) { $issue( 'variation_matching_unavailable', __( 'The native variation matching provider is unavailable.', 'ajax-filter-posts' ) ); }
 					}
 					$fields = \GridMaster\Fields\Published_Fields::definitions( $config );

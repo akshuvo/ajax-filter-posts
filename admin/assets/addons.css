@@ -1,0 +1,11 @@
+.gm-addons-page { max-width: 1120px; }
+.gm-addons-page .gm-addons-intro { font-size: 14px; max-width: 760px; }
+.gm-addons-page .gm-addons-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; margin-block-start: 24px; }
+.gm-addons-page .gm-addon-card { display: flex; flex-direction: column; gap: 12px; padding: 24px; border: 1px solid #dcdcde; border-radius: 8px; background: #fff; }
+.gm-addons-page .gm-addon-card h2 { margin: 0; font-size: 16px; line-height: 1.5; }
+.gm-addons-page .gm-addon-card p { margin: 0; line-height: 1.6; overflow-wrap: anywhere; }
+.gm-addons-page .gm-addon-status { color: #50575e; font-size: 12px; }
+.gm-addons-page .gm-addon-toggle { display: flex; align-items: center; gap: 8px; margin-block-start: auto; padding-block-start: 8px; font-weight: 600; cursor: pointer; }
+.gm-addons-page input[type="checkbox"] { flex-shrink: 0; margin: 0; }
+.gm-addons-page input:focus-visible, .gm-addons-page .button:focus-visible { outline: 2px solid #2271b1; outline-offset: 3px; }
+@media (max-width: 600px) { .gm-addons-page .gm-addon-card { padding: 20px; } }

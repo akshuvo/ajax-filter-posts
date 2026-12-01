@@ -3,9 +3,9 @@
 // Shared host-event/observer contract on real DOM; synthetic host hooks are not vendor certification.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { chromium } = require('@playwright/test');
+const { browserType, browserName } = require('./browser-engine');
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await browserType.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const errors = [];
@@ -63,6 +63,6 @@ const { chromium } = require('@playwright/test');
       return { hostHookRegistrations: f.actions.length, observedCanvases: f.observed.length, scopedMounts: f.init.length };
     });
     assert.deepEqual(errors, []);
-    console.log('PASS shared builder bridge:', JSON.stringify(result));
+    console.log(browserName + ': PASS shared builder bridge:', JSON.stringify(result));
   } finally { await browser.close(); }
 })().catch(error => { console.error(error.message); process.exitCode = 1; });

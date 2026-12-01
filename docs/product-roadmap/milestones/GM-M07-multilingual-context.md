@@ -1,9 +1,13 @@
 # GM-M07 — Language, RTL and commerce context compatibility
 
-- Status: **Proposed — not implemented or verified**. Conditional/deferred slices require the funding/evidence gates below.
+- Status: **Persistence/query mapping/labels/locale messages locally implemented; full vendor milestone open**. Real vendor certification, card-literal/slug-condition translation, TranslatePress and currency slices remain unimplemented/unverified.
 - Estimate: 6–10 days shared slice; certify each adapter independently; excludes prerequisites and owner-review delay.
 - Complexity / risk: High cache/query parity and vendor version risk.
-- Authority: product owner; this document is scope for a future session, not approval to implement.
+- Authority: product owner’s standing sequential implementation instruction; remaining certification is evidence work, not a new approval requirement.
+
+## Current implementation evidence
+
+[PRD 0012](../../prd/0012-public-catalogue-language-context.md) owns the bounded first slice: configured-language validation, modern placement/REST transport, legacy signed attributes/render pipeline, query/term/count parity, scoped restoration and inactive-dependency errors. Free/paired/reverse real-WordPress tests use explicit Polylang/WPML API doubles; they do not load or certify vendor packages. See the [execution log](../15-implementation-log.md) for exact results and remaining gates. Saved query restrictions/allowlists, selected authored labels and installed-locale live messages now have local boundary evidence. Arbitrary card/slug translation, TranslatePress, actual multilingual commerce and the vendor/manual matrix remain open.
 
 ## Objective and business/customer value
 
@@ -84,3 +88,7 @@ Update owning integration/compatibility docs, supported-version/mode table, fiel
 ## Definition of done
 
 All criteria have passing automated/manual evidence for the scoped version pairs; safety, scale, accessibility and backward compatibility gates pass; docs reflect actual supported behavior; both diffs are reviewed and clean; limitations/exclusions and not-run cases are explicit. No commit/push/tag/release without separate request. A proposal or successful spike alone is not a verified production integration. [Continuous gates](README.md) apply.
+
+## Native Polylang / RTL continuation — 2026-11-30
+
+Official checksum-pinned Polylang 3.9.2 now has disposable native frontend/REST backend evidence, including actual language taxonomies, mappings, string storage, protected visibility, legacy aliases and paired recounts. Modern placements expose semantic language/direction; search geometry follows logical inline direction. API discovery/mapping/term exceptions fail closed and recover without poisoned memoization. Native-response Chromium checks exercise independent French/Arabic placements and existing interaction states. Exact commands/counts and limits are in [PRD 0012](../../prd/0012-public-catalogue-language-context.md) and the [execution log](../15-implementation-log.md). This advances the local Polylang/RTL slice; domain/cookie routing, activation, translation packs, paid multilingual commerce, WPML native packages, TranslatePress and broad host/version certification keep GM-M07 open.

@@ -6,10 +6,14 @@ namespace GridMaster;
  */
 class Admin {
 
+	private $addons_page;
+
 	/**
 	 * Class constructor
 	 */
 	private function __construct() {
+		require_once __DIR__ . '/Addons_Page.php';
+		$this->addons_page = new Addons_Page();
 		// Menu.
 		add_action( 'admin_menu', array( $this, 'admin_menu' ) );
 
@@ -47,6 +51,7 @@ class Admin {
 
 		add_submenu_page( $parent_slug, __( 'All Grids', 'ajax-filter-posts' ), __( 'All Grids', 'ajax-filter-posts' ), $capability, $parent_slug, array( $this, 'plugin_page' ) );
 		add_submenu_page( $parent_slug, __( 'Add New Grid', 'ajax-filter-posts' ), __( 'Add New Grid', 'ajax-filter-posts' ), $capability, 'gridmaster-builder', array( $this, 'builder_page' ) );
+		add_submenu_page( $parent_slug, __( 'Addons', 'ajax-filter-posts' ), __( 'Addons', 'ajax-filter-posts' ), $capability, 'gridmaster-addons', array( $this->addons_page, 'render' ) );
 		add_submenu_page( $parent_slug, __( 'Legacy Builder', 'ajax-filter-posts' ), __( 'Legacy Builder', 'ajax-filter-posts' ), $capability, admin_url( 'admin.php?page=gridmaster&path=build-grid' ) );
 		add_submenu_page( $parent_slug, __( 'Settings', 'ajax-filter-posts' ), __( 'Settings', 'ajax-filter-posts' ), $capability, admin_url( 'admin.php?page=gridmaster&path=settings' ) );
 		add_submenu_page( $parent_slug, __( 'Free vs Pro', 'ajax-filter-posts' ), __( 'Free vs Pro', 'ajax-filter-posts' ), $capability, admin_url( 'admin.php?page=gridmaster&path=free-vs-pro' ) );

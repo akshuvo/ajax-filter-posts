@@ -4,9 +4,10 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium, firefox, webkit } = require('@playwright/test');
+const { firefox, webkit } = require('@playwright/test');
+const { browserType, browserName } = require('./browser-engine');
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await browserType.launch({ headless: true });
   try {
     const page = await browser.newPage({ reducedMotion: 'reduce' });
     const errors = []; page.on('pageerror', error => errors.push(error.message));
@@ -51,6 +52,6 @@ const { chromium, firefox, webkit } = require('@playwright/test');
     });
     assert(constrained.scrollWidth <= constrained.width + 1, 'Constrained embed has no horizontal overflow');
     assert.deepEqual(errors, []);
-    console.log('PASS CSS scope/reset + Storefront markup geometry:', JSON.stringify({ viewportDirectionCases: measurements, constrained, firefoxAvailable: fs.existsSync(firefox.executablePath()), webkitAvailable: fs.existsSync(webkit.executablePath()) }));
+    console.log(browserName + ': PASS CSS scope/reset + Storefront markup geometry:', JSON.stringify({ version: browser.version(), viewportDirectionCases: measurements, constrained, firefoxAvailable: fs.existsSync(firefox.executablePath()), webkitAvailable: fs.existsSync(webkit.executablePath()) }));
   } finally { await browser.close(); }
 })().catch(error => { console.error(error.message); process.exitCode = 1; });

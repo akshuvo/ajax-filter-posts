@@ -58,3 +58,5 @@ Links to requirements, companion records, implementation and validation results;
 - [0008 — Small content-source manifests](0008-small-content-source-manifests.md): Proposed next-step scope, retaining WP_Query.
 
 - [0009 — Published field boundary](0009-published-field-boundary.md): Proposed record; native backend implemented, integration consumers pending.
+
+- [0010 — Integration startup switches](0010-integration-startup-switches.md): Proposed record of the owner-authorized Addons implementation.

@@ -21,6 +21,10 @@ This repository owns the WordPress plugin bootstrapped by `ajax-filter-posts.php
 7. Update affected docs, PRD acceptance evidence, and compatibility notes when important behavior changes. Keep proprietary Pro internals in Pro.
 8. Do not commit, push, publish, or open a PR unless requested. Deployment branches and release events have side effects; see [development](docs/development.md) and the [release runbook](docs/release.md). For authorized releases, use the guarded workflow and recursive manifest checks; never overwrite tags or bypass deletion gates. After a failed production attempt, obtain approval before another attempt.
 
+## Optional integration loading (owner requirement)
+
+Every new bundled native/plugin/page-builder integration must have a GridMaster Addons switch and remain dormant while disabled. Gate startup includes, hooks, block registrations/inserters, source capabilities, query/facet providers and assets; test disabled, dependency-absent and re-enabled Free/Pro paths. Preserve saved definitions and unavailable states. Keep public-content/access/language safety guards unconditional. New integration IDs default off; do not expand the frozen legacy-default list. See [PRD 0017](docs/prd/0017-optional-integration-addons.md).
+
 ## Card & Gutenberg Block Registration Checklist (Mandatory)
 
 Whenever introducing a new card block or Pro element, **ALL 6 registration touchpoints must be completed** to ensure the block is visible, insertable, and rendered correctly:

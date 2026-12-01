@@ -260,6 +260,7 @@ class Grid_Repository {
 				return new \WP_Error( 'db_update_failed', __( 'Could not update grid in database.', 'ajax-filter-posts' ) );
 			}
 
+			do_action( 'gridmaster_saved_grid', $id, $config );
 			return $id;
 		}
 
@@ -290,7 +291,9 @@ class Grid_Repository {
 			return new \WP_Error( 'db_insert_failed', __( 'Could not insert grid into database.', 'ajax-filter-posts' ) );
 		}
 
-		return (int) $wpdb->insert_id;
+		$saved_id = (int) $wpdb->insert_id;
+		do_action( 'gridmaster_saved_grid', $saved_id, $config );
+		return $saved_id;
 	}
 
 	/**

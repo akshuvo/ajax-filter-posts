@@ -79,6 +79,16 @@ class Shortcode {
 	 * @return string
 	 */
 	public function render_shortcode( $atts, $content = null, $tag = '', $placement_id = '' ) {
+		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) {
+			$result = \GridMaster\Integrations\Language_Context::run( null, function () use ( $atts, $content, $tag, $placement_id ) {
+				return $this->render_shortcode_in_language( $atts, $content, $tag, $placement_id );
+			} );
+			return is_wp_error( $result ) ? '<div class="gm-no-results" role="alert" style="padding:32px;text-align:center;">' . esc_html( $result->get_error_message() ) . '</div>' : $result;
+		}
+		return $this->render_shortcode_in_language( $atts, $content, $tag, $placement_id );
+	}
+
+	private function render_shortcode_in_language( $atts, $content, $tag, $placement_id ) {
 
 		// Check if GridMaster Pro is not installed and current user is admin.
 		if ( ! gridmaster_is_pro() && current_user_can( 'manage_options' ) && isset( $atts['post_type_selection'] ) && $atts['post_type_selection'] == 'auto' ) {
@@ -162,6 +172,21 @@ class Shortcode {
 			$atts,
 			'gridmaster'
 		);
+		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) {
+			$language = \GridMaster\Integrations\Language_Context::resolve();
+			if ( ! is_wp_error( $language ) && $language ) {
+				$atts = \GridMaster\Integrations\Language_Config::legacy_attributes( $atts, $language );
+				if ( is_wp_error( $atts ) ) { return '<div class="gm-no-results" role="alert" style="padding:32px;text-align:center;">' . esc_html( $atts->get_error_message() ) . '</div>'; }
+				$atts['_gm_language'] = \GridMaster\Integrations\Language_Context::sign( $language );
+			}
+		}
+		// Deny before building legacy controls, which otherwise enumerate taxonomy terms.
+		if ( ! \GridMaster\Engine\Runtime_Policy::has_public_types( $atts['post_type'] ) ) {
+			return '<div class="gm-no-results" role="alert">' . esc_html__( 'This grid content source is unavailable.', 'ajax-filter-posts' ) . '</div>';
+		}
+		if ( class_exists( '\GridMaster\Sources\Job_Manager' ) && \GridMaster\Sources\Job_Manager::includes_jobs( $atts['post_type'] ) && ! \GridMaster\Sources\Job_Manager::is_public_catalogue() ) {
+			return '<div class="gm-no-results" role="alert">' . esc_html__( 'This grid content source is unavailable.', 'ajax-filter-posts' ) . '</div>';
+		}
 		// Legacy rendering never implemented static meta_query forwarding. Do not
 		// present a constrained definition as an unrestricted public catalogue.
 		if ( ! empty( $atts['meta_query'] ) ) {
@@ -291,6 +316,10 @@ class Shortcode {
 							// 'include'    => $atts['terms'] ? $atts['terms'] : $atts['cat'],
 						);
 
+						if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) {
+							$tax_args = \GridMaster\Integrations\Language_Context::term_args( $tax_args, $atts['_gm_language'] ?? null );
+							if ( is_wp_error( $tax_args ) ) { echo esc_html( $tax_args->get_error_message() ); return; }
+						}
 						// If not pro.
 						if ( ! gridmaster_is_pro() && $tax_args['taxonomy'] != 'category' && ! empty( $tax_args['include'] ) ) {
 							if ( current_user_can( 'manage_options' ) ) {
@@ -501,6 +530,16 @@ class Shortcode {
 	 * @return void
 	 */
 	public function render_grid( $args ) {
+		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) {
+			$result = \GridMaster\Integrations\Language_Context::run( $args['_gm_language'] ?? null, function () use ( $args ) {
+				return $this->render_grid_in_language( $args );
+			} );
+			return is_wp_error( $result ) ? '<div class="gm-no-results" role="alert" style="padding:32px;text-align:center;">' . esc_html( $result->get_error_message() ) . '</div>' : $result;
+		}
+		return $this->render_grid_in_language( $args );
+	}
+
+	private function render_grid_in_language( $args ) {
 
 		// Parse Args
 		$args = wp_parse_args(
@@ -609,7 +648,7 @@ class Shortcode {
 		// Apply the same public visibility and resource boundaries as the v2 renderer.
 		$post_types = is_array( $args['post_type'] ) ? $args['post_type'] : explode( ',', $args['post_type'] );
 		foreach ( $post_types as $post_type ) {
-			if ( ! is_post_type_viewable( trim( $post_type ) ) ) {
+			if ( ! \GridMaster\Engine\Runtime_Policy::is_public_type( trim( $post_type ) ) ) {
 				return '<div class="gm-no-results" role="alert">' . esc_html__( 'This grid content source is unavailable.', 'ajax-filter-posts' ) . '</div>';
 			}
 		}
@@ -621,6 +660,11 @@ class Shortcode {
 		$query_args['paged'] = max( 1, min( 10000, (int) $query_args['paged'] ) );
 
 		if ( class_exists( '\GridMaster\Commerce\Woo_Catalog' ) ) { $query_args = \GridMaster\Commerce\Woo_Catalog::apply_visibility( $query_args, array() ); }
+		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) { $query_args = \GridMaster\Integrations\Language_Context::query_args( $query_args, $args['_gm_language'] ?? null ); }
+		if ( class_exists( '\GridMaster\Sources\Job_Manager' ) ) {
+			$query_args = \GridMaster\Sources\Job_Manager::apply_policy( $query_args );
+			if ( ! empty( $query_args['_gm_job_policy_failed'] ) ) { return '<div class="gm-no-results" role="alert">' . esc_html__( 'This grid content source is unavailable.', 'ajax-filter-posts' ) . '</div>'; }
+		}
 		// post query
 		$query = new \WP_Query( $query_args );
 		ob_start();

@@ -67,7 +67,7 @@ class Integrations_Manager {
 		$enabled  = apply_filters( 'gridmaster_enabled_integrations', array_keys( $registry ) );
 
 		foreach ( $registry as $key => $entry ) {
-			if ( ! in_array( $key, $enabled, true ) ) {
+			if ( ! Addons::enabled( $key ) || ! is_array( $enabled ) || ! in_array( $key, $enabled, true ) ) {
 				continue;
 			}
 

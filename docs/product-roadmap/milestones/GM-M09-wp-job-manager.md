@@ -1,9 +1,13 @@
 # GM-M09 — WP Job Manager public job discovery
 
-- Status: **Proposed — not implemented or verified**. Conditional/deferred slices require the funding/evidence gates below.
+- Status: **Public source/native detail card/fixed query/visitor facet slices locally implemented; full milestone open**. Application actions and broader native certification remain open.
 - Estimate: 4–7 days; excludes prerequisites and owner-review delay.
 - Complexity / risk: Medium; expiry and private application semantics.
-- Authority: product owner; this document is scope for a future session, not approval to implement.
+- Authority: product owner’s standing sequential implementation instruction; no new per-slice approval is required.
+
+## Current slice
+
+[PRD 0014](../../prd/0014-public-open-job-source.md) records the dormant open-job source, shared query projection, conservative native access protection and Pro company/location/native salary card plus fixed remote/location query controls and source-scoped visitor facets. Existing generic jobs retain availability defaults; privacy gaps intentionally fail closed. Official 2.4.12 source was inspected in memory only. Local real-WP/SQL tests include API models and a separately pinned official 2.4.12 backend package, plus unsaved actual editor fixtures. Vendor browser/activation, paid extensions, multilingual bridges and wider versions remain uncertified. Full multilingual bridges and native restriction extensions remain gated.
 
 ## Objective and business/customer value
 
@@ -83,3 +87,11 @@ Update owning integration/compatibility docs, supported-version/mode table, fiel
 ## Definition of done
 
 All criteria have passing automated/manual evidence for the scoped version pairs; safety, scale, accessibility and backward compatibility gates pass; docs reflect actual supported behavior; both diffs are reviewed and clean; limitations/exclusions and not-run cases are explicit. No commit/push/tag/release without separate request. A proposal or successful spike alone is not a verified production integration. [Continuous gates](README.md) apply.
+
+## Visitor filter continuation — 2026-11-30
+
+The existing Filters tab now offers native remote/on-site and one-phrase location search. Fixed rules remain AND constraints. Only saved native controls grant the two virtual public field identities; raw private keys remain inaccessible. Existing state/URL/history/chips/reset/lifecycle behavior and conditional facet CSS are reused. API-model/native database tests and separate Builder/native-response browser fixtures own local evidence; application CTA, starter template journey and broad certification keep the milestone open. See PRD 0014 and the central execution log for exact commands and limits.
+
+The optional native scale fixture now passes at 10,000 and 100,000 jobs (four meta rows per job), checking independent result totals, adjacent pages and taxonomy counts. Local first-result timings for 100,000 jobs were 0.33–0.65 seconds; this is fixture evidence, not a production SLA, native-save throughput or broader hosting/version certification. Exact commands/counts/timings are in the central log.
+
+The native job-detail field also supports an optional closing date, retaining the native site-local calendar day, site format and semantic time markup. The existing selector/default/whitelists/catalog/outline are preserved; future unknown enum values are retained as unavailable. The job starter now includes four native fields. Missing dates remain empty and native API failures are redacted. See PRD 0014 for final native/model/browser evidence.

@@ -12,14 +12,27 @@ const picker = code.slice(code.indexOf('\tfunction SourcePicker('), code.indexOf
 const state = [];
 let cursor = 0;
 const context = {
+  initData: {},
   __: text => text, sprintf: (text, ...args) => args.reduce((value, arg) => value.replace('%s', arg), text),
   wp: { blocks: { getBlockType: () => null } }, Fragment: 'Fragment', SelectControl: 'SelectControl',
   Notice: 'Notice', Modal: 'Modal', Button: 'Button', serialize: blocks => JSON.stringify(blocks),
   useState(value) { const index = cursor++; if (!(index in state)) state[index] = value; return [state[index], next => { state[index] = next; }]; },
   el: (type, props, ...children) => ({ type, props: props || {}, children: children.flat().filter(Boolean) }),
 };
-vm.runInNewContext(helpers + picker + '\nthis.api = { sourceForConfig, sourceSupportsFacet, sourceSupportsBlock, sourceChangeIssues, taxonomyChoices, SourcePicker };', context);
+vm.runInNewContext(helpers + picker + '\nthis.api = { hasSavedTutorRules, hasSavedJobRules, sourceForConfig, sourceSupportsFacet, sourceSupportsBlock, sourceChangeIssues, taxonomyChoices, SourcePicker };', context);
 const api = context.api;
+const blueprintModal = code.slice(code.indexOf('\tfunction StarterBlueprintsModal('), code.indexOf('\n\t/**\n\t * Main Builder Root Application.'));
+vm.runInNewContext(blueprintModal + '\nthis.StarterBlueprintsModal = StarterBlueprintsModal;', context);
+assert.equal(api.hasSavedTutorRules({}), false);
+assert.equal(api.hasSavedTutorRules({ tutor_difficulty: 'all_levels' }), false);
+assert.equal(api.hasSavedTutorRules({ tutor_difficulty: 'expert' }), true);
+assert.equal(api.hasSavedTutorRules({ tutor_difficulty: null }), true);
+assert.equal(api.hasSavedTutorRules({ tutor_difficulty: ['beginner'] }), true);
+assert.equal(api.hasSavedJobRules({}), false);
+assert.equal(api.hasSavedJobRules({ job_remote: 'all', job_location: '  ' }), false);
+assert.equal(api.hasSavedJobRules({ job_remote: 'hybrid' }), true);
+assert.equal(api.hasSavedJobRules({ job_location: { toString: {} } }), true);
+assert.equal(api.hasSavedJobRules({ job_location: null }), true);
 const plain = value => JSON.parse(JSON.stringify(value));
 const posts = { id: 'wordpress/posts', schema_version: 1, label: 'WordPress', available: true, capabilities: ['taxonomy', 'search'], post_types: [] };
 const woo = { id: 'woocommerce/products', schema_version: 1, label: 'Woo', available: true, capabilities: ['taxonomy', 'search', 'woo-fields', 'woo-query'], post_types: ['product'] };
@@ -66,4 +79,67 @@ assert.deepEqual(plain(saved.facets), original.facets);
 assert.deepEqual(plain(saved.query.tax_query), original.query.tax_query);
 assert.deepEqual(plain(saved.premium_unknown), original.premium_unknown);
 assert.equal(JSON.stringify(original), before, 'Apply leaves the old object intact and preserves unknown configuration');
-console.log('PASS source Builder: legacy inference, unavailable schemas, capability choices, nested card review, cancel and immutable source changes with premium/query preservation');
+const edd = { id: 'edd/downloads', schema_version: 1, label: 'EDD', available: true, capabilities: ['taxonomy', 'search', 'edd-fields'], post_types: ['download'] };
+assert.equal(api.sourceSupportsBlock(edd, { name: 'gridmaster-pro/edd-price' }), true);
+assert.equal(api.sourceSupportsBlock(woo, { name: 'gridmaster-pro/edd-price' }), false);
+assert.equal(api.sourceSupportsBlock(posts, { name: 'gridmaster-pro/edd-price' }), false);
+assert.equal(api.sourceSupportsBlock({ ...edd, available: false }, { name: 'gridmaster-pro/edd-price' }), false);
+assert.equal(api.sourceSupportsBlock(edd, { name: 'gridmaster-pro/product-price' }), false);
+const jobs = { id: 'wp-job-manager/open-jobs', schema_version: 1, label: 'Open jobs', available: true, capabilities: ['taxonomy', 'search'], post_types: ['job_listing'] };
+assert(!api.sourceSupportsBlock(jobs, { name: 'gridmaster-pro/job-detail' }));
+assert(api.sourceSupportsBlock({ ...jobs, capabilities: [...jobs.capabilities, 'job-fields'] }, { name: 'gridmaster-pro/job-detail' }));
+assert(!api.sourceSupportsBlock(posts, { name: 'gridmaster-pro/job-detail' }));
+assert(plain(api.sourceChangeIssues({ query: { post_type: 'job_listing', job_remote: 'remote', job_location: 'London' } }, [], posts)).some(issue => issue.includes('Native job restrictions')));
+assert(api.sourceSupportsFacet(jobs, 'taxonomy-dropdown'));
+assert(!api.sourceSupportsFacet(jobs, 'woo-price-range'));
+assert(!api.sourceSupportsBlock(jobs, { name: 'gridmaster-pro/edd-price' }));
+assert(!api.sourceSupportsBlock(jobs, { name: 'gridmaster-pro/product-price' }));
+const tutor = { id: 'tutor-lms/courses', schema_version: 1, label: 'Public course overviews', available: true, capabilities: ['taxonomy', 'search'], post_types: ['gm_course_catalogue'] };
+assert(api.sourceSupportsFacet(tutor, 'taxonomy-dropdown'));
+assert(!api.sourceSupportsFacet(tutor, 'tutor-difficulty'));
+assert(api.sourceSupportsFacet({ ...tutor, capabilities: [...tutor.capabilities, 'tutor-difficulty'] }, 'tutor-difficulty'));
+assert(!api.sourceSupportsFacet(posts, 'tutor-difficulty'));
+assert(plain(api.sourceChangeIssues({ query: { post_type: 'gm_course_catalogue', tutor_difficulty: 'beginner' } }, [], posts)).some(issue => issue.includes('Native course difficulty')));
+assert(!plain(api.sourceChangeIssues({ query: { post_type: 'gm_course_catalogue', tutor_difficulty: 'beginner' } }, [], { ...tutor, capabilities: [...tutor.capabilities, 'tutor-query'] })).some(issue => issue.includes('Native course difficulty')));
+assert(!api.sourceSupportsBlock(tutor, { name: 'gridmaster-pro/tutor-price' }));
+assert(api.sourceSupportsBlock({ ...tutor, capabilities: [...tutor.capabilities, 'tutor-price'] }, { name: 'gridmaster-pro/tutor-price' }));
+assert(!api.sourceSupportsBlock(posts, { name: 'gridmaster-pro/tutor-price' }));
+assert(!api.sourceSupportsBlock(tutor, { name: 'gridmaster-pro/tutor-detail' }));
+assert(api.sourceSupportsBlock({ ...tutor, capabilities: [...tutor.capabilities, 'tutor-fields'] }, { name: 'gridmaster-pro/tutor-detail' }));
+assert(!api.sourceSupportsBlock(posts, { name: 'gridmaster-pro/tutor-detail' }));
+assert(!api.sourceSupportsBlock({ ...tutor, capabilities: ['tutor-fields'] }, { name: 'gridmaster-pro/tutor-detail', attributes: { field: 'instructors' } }));
+assert(api.sourceSupportsBlock({ ...tutor, capabilities: ['tutor-instructors'] }, { name: 'gridmaster-pro/tutor-detail', attrs: { field: 'instructors' } }));
+assert(!api.sourceSupportsFacet(tutor, 'woo-price-range'));
+assert(!api.sourceSupportsFacet(tutor, 'tutor-instructor'));
+assert(api.sourceSupportsFacet({ ...tutor, capabilities: ['tutor-instructor'] }, 'tutor-instructor'));
+assert(plain(api.sourceChangeIssues({ query: { tutor_instructor: '42' } }, [], posts)).some(issue => issue.includes('Native course instructor')));
+assert(!api.sourceSupportsBlock(tutor, { name: 'gridmaster-pro/edd-price' }));
+assert(!api.sourceSupportsBlock(tutor, { name: 'gridmaster-pro/job-detail' }));
+assert.equal(api.sourceForConfig({ query: { post_type: 'gm_course_catalogue' } }, { sources: [posts, tutor] }).id, posts.id, 'Generic courses are never migrated to native sources by inference');
+const tutorProps = { ...props, config: { ...original, source: { id: tutor.id, schema_version: 1 }, query: { post_type: 'gm_course_catalogue' } }, metadata: { sources: [posts, tutor] } };
+cursor = 0;
+assert(find(api.SourcePicker(tutorProps), item => item.type === 'Notice' && item.children.some(child => typeof child === 'string' && child.includes('Public course overviews only.'))), 'Course source explains its public-only boundary with the existing styled notice');
+const readyJobs = { ...jobs, capabilities: [...jobs.capabilities, 'job-query', 'job-fields', 'job-remote', 'job-location'] };
+const nativeMetadata = { sources: [posts, woo, edd, readyJobs] };
+const blueprintButton = (source, isPro = true, suppliedMetadata = nativeMetadata, id = 'public-open-jobs') => {
+  const modal = context.StarterBlueprintsModal({ onClose() {}, onApply() {}, source, metadata: suppliedMetadata, isPro });
+  const card = find(modal, item => item.props?.key === id);
+  return find(card, item => item.type === 'Button');
+};
+assert.equal(blueprintButton(readyJobs).props.disabled, false);
+assert.equal(blueprintButton(posts).props.disabled, true, 'A native blueprint requires explicit source review first');
+assert.equal(blueprintButton({ ...readyJobs, schema_version: 2 }).props.disabled, true);
+assert.equal(blueprintButton({ ...readyJobs, available: false }).props.disabled, true);
+assert.equal(blueprintButton(readyJobs, false).props.disabled, true);
+assert.equal(blueprintButton(readyJobs, true, { sources: [posts, { ...readyJobs, capabilities: ['taxonomy'] }] }).props.disabled, true);
+assert.equal(blueprintButton(edd, true, nativeMetadata, 'digital-downloads').props.disabled, false);
+assert.equal(blueprintButton(readyJobs, true, nativeMetadata, 'digital-downloads').props.disabled, true);
+assert.equal(blueprintButton(posts, true, { sources: [posts] }, 'digital-downloads').props.disabled, true);
+const readyTutor = { ...tutor, capabilities: [...tutor.capabilities, 'tutor-fields', 'tutor-query', 'tutor-difficulty'] };
+const courseMetadata = { sources: [posts, readyTutor] };
+assert.equal(blueprintButton(readyTutor, true, courseMetadata, 'public-tutor-courses').props.disabled, false);
+assert.equal(blueprintButton(posts, true, courseMetadata, 'public-tutor-courses').props.disabled, true);
+assert.equal(blueprintButton(readyTutor, false, courseMetadata, 'public-tutor-courses').props.disabled, true);
+assert.equal(blueprintButton({ ...readyTutor, schema_version: 2 }, true, courseMetadata, 'public-tutor-courses').props.disabled, true);
+assert.equal(blueprintButton(readyTutor, true, { sources: [posts, { ...readyTutor, capabilities: [] }] }, 'public-tutor-courses').props.disabled, true);
+console.log('PASS source Builder: legacy inference, source-scoped cards/facets, immutable source changes and native starter dependency/edition/schema/source gates');

@@ -54,6 +54,10 @@ class Source_Registry {
 		if ( ! is_string( $id ) || ! isset( self::$sources[ $id ] ) ) {
 			return new \WP_Error( 'gridmaster_unknown_source', __( 'The content source is unavailable.', 'ajax-filter-posts' ) );
 		}
+		// Recheck before the request-local dependency cache: disabling never reuses readiness.
+		if ( class_exists( '\GridMaster\Integrations\Addons' ) && ! \GridMaster\Integrations\Addons::source_enabled( $id ) ) {
+			return array_merge( self::$sources[ $id ]['descriptor'], array( 'available' => false, 'reason' => 'addon_disabled', 'message' => __( 'Enable this integration in GridMaster → Addons. Your saved settings are retained.', 'ajax-filter-posts' ), 'capabilities' => array() ) );
+		}
 		if ( isset( self::$resolved[ $id ] ) ) {
 			return self::public_projection( self::$resolved[ $id ] );
 		}
@@ -101,7 +105,7 @@ class Source_Registry {
 	/** An omitted identity preserves legacy behavior; explicit identities must resolve. */
 	public static function validate_config( $config ) {
 		if ( ! array_key_exists( 'source', $config ) ) {
-			return true;
+			return ( ! class_exists( '\GridMaster\Sources\Job_Manager' ) || Job_Manager::validate_query( $config ) ) && Tutor_Catalogue::validate_query( $config );
 		}
 		$identity = $config['source'];
 		if ( ! is_array( $identity ) || ! isset( $identity['id'], $identity['schema_version'] ) || 1 !== $identity['schema_version'] ) {
@@ -133,8 +137,23 @@ class Source_Registry {
 		$needs_woo = ! empty( $query['search_by_sku'] ) || ! empty( $query['hide_out_of_stock'] )
 			|| ( ! empty( $query['product_source'] ) && 'all' !== $query['product_source'] )
 			|| in_array( $query['orderby'] ?? '', array( 'price', 'price-desc', 'popularity', 'rating', 'sku' ), true );
+		if ( class_exists( '\GridMaster\Sources\Job_Manager' ) && ! Job_Manager::validate_query( $config, $source ) ) { return false; }
+		if ( ! Tutor_Catalogue::validate_query( $config, $source ) ) { return false; }
+		if ( 'tutor-lms/courses' === $source['id'] && ! Tutor_Catalogue::is_public_catalogue() ) { return false; }
 		return ( ! $needs_advanced || in_array( 'advanced-query', $source['capabilities'], true ) )
 			&& ( ! $needs_woo || in_array( 'woo-query', $source['capabilities'], true ) );
+	}
+
+	/** Project a full saved/read-adapted definition into the existing query contract. */
+	public static function query_config( $config ) {
+		if ( ! is_array( $config ) ) { return array( 'facets' => array(), '_gm_source' => array( 'id' => '', 'schema_version' => 0 ) ); }
+		$query = isset( $config['query'] ) && is_array( $config['query'] ) ? $config['query'] : array();
+		unset( $query['_gm_source'] );
+		$query['facets'] = isset( $config['facets'] ) && is_array( $config['facets'] ) ? $config['facets'] : array();
+		if ( array_key_exists( 'source', $config ) ) {
+			$query['_gm_source'] = self::validate_config( $config ) ? array( 'id' => $config['source']['id'], 'schema_version' => 1 ) : array( 'id' => '', 'schema_version' => 0 );
+		}
+		return $query;
 	}
 
 	/** Capability vocabulary is shared with the Builder; handler availability is separate. */
@@ -167,6 +186,24 @@ class Source_Registry {
 			return function_exists( 'wc_get_product' ) && post_type_exists( 'product' )
 				? true : new \WP_Error( 'missing_dependency' );
 		} );
+		self::register( 'edd/downloads', array(
+			'label' => __( 'Easy Digital Downloads', 'ajax-filter-posts' ),
+			'post_types' => array( 'download' ),
+			'capabilities' => array( 'wp-query', 'taxonomy', 'search', 'pagination' ),
+		), static function () {
+			if ( ! defined( 'EDD_VERSION' ) || ! class_exists( 'EDD_Download' ) || ! post_type_exists( 'download' ) || ! function_exists( 'edd_price' ) ) { return new \WP_Error( 'missing_dependency' ); }
+			return version_compare( EDD_VERSION, '3.7', '>=' ) && version_compare( EDD_VERSION, '4.0', '<' ) ? true : new \WP_Error( 'unsupported_version' );
+		} );
+		self::register( 'wp-job-manager/open-jobs', array(
+			'label' => __( 'WP Job Manager: open jobs', 'ajax-filter-posts' ),
+			'post_types' => array( 'job_listing' ),
+			'capabilities' => array( 'wp-query', 'taxonomy', 'search', 'pagination' ),
+		), array( '\GridMaster\Sources\Job_Manager', 'dependency' ) );
+		self::register( 'tutor-lms/courses', array(
+			'label' => __( 'Tutor LMS: public course overviews', 'ajax-filter-posts' ),
+			'post_types' => array( Tutor_Catalogue::course_type() ?: 'courses' ),
+			'capabilities' => array( 'wp-query', 'taxonomy', 'search', 'pagination' ),
+		), array( '\GridMaster\Sources\Tutor_Catalogue', 'availability' ) );
 		do_action( 'gridmaster_register_content_sources' );
 	}
 }

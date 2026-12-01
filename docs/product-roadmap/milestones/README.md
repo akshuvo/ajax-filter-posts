@@ -28,3 +28,29 @@ When any card block is introduced or changed, the acceptance report must address
 ## Status transitions and review
 
 Proposed → Approved (owner/date) → Implemented (code evidence) → Verified (all scoped acceptance). Deferred/Withdrawn are explicit decisions. A feasibility spike can complete with a no-go without implementing its conditional adapter; keep those statuses distinct. Unsupported third-party modes/version pairs remain unavailable with documented reasons, not silently treated as generic success.
+
+GM-M07 has a locally implemented language-persistence slice; its full vendor/mapping/translation acceptance remains open. [Requirements/evidence](../../prd/0012-public-catalogue-language-context.md).
+
+GM-M07 query mappings/authored labels/locale messages and GM-M08 EDD source/native price card now have local implementation evidence; full vendor milestones remain open. [EDD slice requirements](../../prd/0013-edd-source-and-price-card.md).
+
+GM-M09 now has a locally verified public source/native detail-card/fixed-query slice. Native capability/custom query policies conservatively fail closed; actual vendor and multilingual bridge certification, visitor-facing remote/location facets and application actions remain open. [Scope/evidence](../../prd/0014-public-open-job-source.md).
+
+GM-M10 protected-learning privacy prerequisite is locally implemented with official native Tutor 4.1.3 fixtures and actual unsaved Builder retention/error journeys. Native public course source/fields/monetization remain open. [PRD 0015](../../prd/0015-tutor-learning-content-boundary.md) owns the scope and evidence.
+
+GM-M10 now also has a locally verified public overview source and Pro public difficulty/duration card. [PRD 0016](../../prd/0016-tutor-public-course-source.md) owns public query policy and native-source evidence; the Pro owning PRD covers the card. Native filters, price/instructor/rating/enrollment contracts and broader certification remain open. The next bounded task is native difficulty query/filter semantics, including native all-level behavior and aggregate parity.
+
+GM-M10 fixed native difficulty is now locally verified too; the next independent slice is a source-scoped visitor difficulty filter. Exact-level/any-level semantics, fixed-plus-visitor AND behavior and aggregate/provider safety remain required. No pricing/enrollment/instructor capability is implied.
+
+GM-M10 visitor difficulty and native source-gated starter are now locally verified. Native pricing/monetization read-only oracles are next; source/fields/filter evidence does not establish enrollment/instructor/rating/paid-addon semantics. Shared Reset/Clear All ordering/double-binding was reproduced and fixed during native browser verification, with focused regression coverage.
+
+## GM-M03.1 execution prerequisite
+
+The owner explicitly requires optional integration switches for current and future bundled adapters. [GM-M03.1](GM-M03.1-optional-addons.md) is locally implemented. Each new integration must remain dormant when disabled, retain saved definitions, default off and preserve unconditional privacy/context guards. Addon/dependency/edition gates precede block registration, query/facet providers and assets. See [PRD 0017](../../prd/0017-optional-integration-addons.md) and both AGENTS; this is part of every remaining milestone's acceptance.
+
+GM-M10 now also has a bounded, addon-gated native Tutor-engine price card. The bounded linked Woo simple-product adapter is locally verified too; linked EDD pricing, public instructor/rating contracts and broader certification remain open. [Pro price policy](../../../../gridmaster-pro/docs/prd/0006-public-tutor-course-price.md) and the single execution log contain current evidence; historical continuation paragraphs above describe earlier checkpoints.
+
+GM-M10 now also has a locally verified linked EDD Course Price slice behind both prerequisite switches. Native/Woo/EDD public prices are bounded; full milestone certification, instructor/rating/enrollment and personalized pricing remain open. Continue with public instructor-identity/API/access/batching evidence, then a scoped adapter. The [central checkpoint](../15-implementation-log.md) and [Pro monetary contract](../../../../gridmaster-pro/docs/prd/0006-public-tutor-course-price.md) supersede historical next-task statements above.
+
+GM-M10-I01/I02/I03 now provide locally verified public instructor preparation, the existing Course Detail instructor field, and optional native public profile links. Tutor Addons gating remains mandatory. Native source/price/difficulty plus instructor backend/editor/recorded-browser checks are combined in the [execution log](../15-implementation-log.md); paid multi-instructor lifecycle and broad certification remain open. Next: public instructor query/filter/count contracts, then remaining rating/action gates. Earlier next-task paragraphs are historical checkpoints.
+
+GM-M10-I04/I05/I06 now add locally verified shared instructor query semantics, fixed instructor-ID restriction, visitor instructor options/contextual counts and scoped keyboard Retry. Existing Tutor Addons gates, old definitions and prior course tests remain authoritative. The [execution log](../15-implementation-log.md) records combined native/editor/browser/current/older-Free guard evidence. Next: public course-rating aggregate contract; paid lifecycle, name-search UX and broad scale/runtime certification remain open. Earlier next-task statements are historical.

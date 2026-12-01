@@ -91,4 +91,18 @@ All criteria have passing automated/manual evidence for the scoped version pairs
 
 Pro countdowns share one clock, clean up detached/destroyed placements and retain sibling/remount behavior. Existing event aliases and older Free fallback are retained. Storefront page smoke plus independent global-reset/RTL CSS geometry passes 1280/768/375/320px. The 340px host retains authored viewport columns (~97px in this fixture); no silent breakpoint policy migration was made. A future explicit container-breakpoint option remains open.
 
-Astra, block themes, Hello and real Elementor/Beaver canvases are installed but not exercised; paid hosts are unavailable. Synthetic host hooks are shared-contract evidence only. Firefox/WebKit executables are unavailable. These are open release certification, so GM-M06 is not marked fully verified.
+Astra, block themes, Hello and real Elementor/Beaver canvases are installed but not exercised; paid hosts are unavailable. Synthetic host hooks are shared-contract evidence only. Initial Firefox/WebKit binary availability was superseded by the temporary-binary investigation below. These are open release certification, so GM-M06 is not marked fully verified.
+
+## Media empty-state follow-up — 2026-11-30
+
+A reproduced empty Pro lightbox no longer fabricates a demonstration destination. Public render omits the trigger without a resolved source/explicit fallback; configured static/fallback destinations and button styles remain. Privacy rules prevent protected fields from reaching any fallback. Conditional callback enqueue follows URL resolution; existing config-level preloading remains. Four focused real-core contract assertions and the existing six-registration verifier cover this small follow-up. It does not complete host/theme certification.
+
+## Cross-engine continuation — 2026-11-30
+
+`scripts/verify-browser-matrix.js` reuses installed Playwright 1.65.0, validates an explicit engine allowlist and runs suites independently. Optional official binary downloads and profiles live in a unique owned temporary directory, removed in `finally`; no npm/package, owner plugin/theme or saved-grid changes. Failures remain failures, including launch failures. `GM_TEST_BROWSER_ENGINES=chromium node scripts/verify-browser-matrix.js` passed theme/public/shared-host/unsaved-Builder suites.
+
+`GM_TEST_DOWNLOAD_BROWSERS=1 GM_TEST_NATIVE_BROWSERS=1 GM_TEST_BROWSER_ENGINES=firefox,webkit node scripts/verify-browser-matrix.js` returned failure honestly: Firefox 159.0 (build 1572) exited before loading a page with “Could not find profile folder”, including a retry with owned local profiles. WebKit 27.2 (build 2388) launched, but live local-site navigation timed out in all four common suites. WebKit **passed** recorded native Polylang frontend/REST and WP Job Manager response journeys, including independent grids, RTL search geometry, history/reset/error/retry/mobile/teardown. Their real PHP/database fixtures also passed. Recorded-response replay is narrower than live vendor/site certification. No Firefox support, branded Safari, real device or broader theme compatibility is inferred. Temporary binary/package directories were removed by their runners. Exact backend totals remain in the execution log.
+
+## Shared reset-control follow-up — 2026-11-30
+
+Native course response replay reproduced Reset failing when Active Filters preceded it. The old first-button lookup also bound Clear All twice. One existing root-scoped delegated click handler now handles both reset selectors once, including multiple/late buttons; cleanup retains existing listener ownership. Offline regression failed before the fix, now passes 16 total scenarios, and native course browser checks cover keyboard Reset plus Clear All single-request behavior and sibling isolation. This is a shared correctness fix, not completion of the broader host/theme matrix.

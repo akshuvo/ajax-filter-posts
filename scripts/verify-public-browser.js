@@ -3,10 +3,10 @@
 
 // Read-only smoke check of the existing local demo pages. No builder saves or plugin changes.
 const assert = require('node:assert/strict');
-const { chromium } = require('@playwright/test');
+const { browserType, browserName } = require('./browser-engine');
 const base = process.env.GM_TEST_URL || 'http://grid-master.local';
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await browserType.launch({ headless: true });
   try {
     const page = await browser.newPage();
     const errors = [];
@@ -78,7 +78,7 @@ const base = process.env.GM_TEST_URL || 'http://grid-master.local';
     await reset.click();
     assert.equal(await page.locator('.gm-v2-grid').count(), 2, 'Initial state recovers without changing saved grids');
     assert.deepEqual(errors, [], 'No uncaught browser errors');
-    console.log('PASS live guest: filtering, grid isolation, invalid state, failed request/card preservation, retry, count outage/recovery, repeated IDs, Woo and mobile smoke');
+    console.log(browserName + ': PASS live guest: filtering, grid isolation, invalid state, failed request/card preservation, retry, count outage/recovery, repeated IDs, Woo and mobile smoke');
   } finally {
     await browser.close();
   }

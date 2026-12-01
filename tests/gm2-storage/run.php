@@ -29,6 +29,7 @@ namespace {
 	define( 'DAY_IN_SECONDS', 86400 );
 	function wp_salt( $scheme = '' ) { return 'offline-contract-fixture'; }
 	function is_post_type_viewable( $type ) { return in_array( $type, array( 'post', 'page', 'product' ), true ); }
+	function get_post_type_object( $type ) { return (object) array( 'cap' => (object) array( 'read_post' => 'read_post' ) ); }
 
 	/**
 	 * TEST-ONLY DOUBLE: Tracks WordPress hooks, shortcodes, enqueued styles, and password counter

@@ -1,3 +1,33 @@
+## Job visitor filters and EDD privacy — 2026-11-30
+
+## Optional integration switches — 2026-11-30
+
+Free owns **GridMaster → Addons**, the allowlisted `Integrations\Addons` API and schema-1 `gridmaster_addons` option (`addons` map of strict booleans, non-autoloaded). Existing option-absent sites retain nine frozen integration defaults; first activation without an activation marker initializes all optional integrations off. Future IDs default off. No read-time option migration, grid rewrite or dependency activation. Disabled sources expose `addon_disabled` and no capabilities; native/generic/legacy query and card boundaries decline those native content types, including custom Tutor courses. Both block registries, whitelists and Builder insertion observe the switch; missing saved blocks remain portable.
+
+Pro optionally consumes this API, conditionally loads native providers and gates native block/render/asset/action registration; older Free retains existing behavior. Builder integration switches narrow `gridmaster_enabled_integrations`, which cannot re-enable a disabled addon. Public privacy/language guards and shared field infrastructure remain core. Settings apply fully on new requests; reload open editors and purge third-party page caches. Shared editor code/base utilities remain shared, with disabled block definitions unregistered. Details and exact limits: [PRD 0017](prd/0017-optional-integration-addons.md) / [ADR 0010](adr/0010-integration-startup-switches.md).
+
+Pro adds source-scoped `job-remote` / `job-location` controls to the existing filter picker. Fixed author rules and visitor choices combine with AND. Saved controls alone grant virtual `meta` transport keys `gm_wpjm_remote` / `gm_wpjm_location`; these are never raw metadata names. Existing placement URLs, chips, reset, keyboard controls and request cancellation are reused. Unavailable providers/sources retain definitions and fail closed. No new card registration, database schema, option enumeration or geocoding is introduced. [Requirements](prd/0014-public-open-job-source.md).
+
+Public EDD file metadata remains denied case-insensitively across raw card/condition, Pro options/bounds/runtime meta, and video/poster readers, including the older-Free fallback. EDD download delivery attachments are not auto-discovered as post-format promotional videos; use an explicitly public preview field or static URL. Protected selections cannot fall through to a video fallback. Existing generic public fields and unrelated post-format videos retain their behavior. [EDD contract](prd/0013-edd-source-and-price-card.md).
+
+## Native EDD price reads — 2026-11-29
+
+Pro preserves native price formatting while preventing EDD's known `_edd_default_price_id` repair during public/preview reads. The temporary filter is limited to the rendered download/key and removed in `finally`. The saved `variableFormat: native` value remains; its clearer label is “Store price display.” Current official EDD 3.7.3 backend and coexistence fixtures are separate from API models and wider certification. Free's source/schema/entitlements and stored premium fields remain unchanged. [Evidence](prd/0013-edd-source-and-price-card.md).
+
+## GM-M09 public job compatibility
+
+Free owns the fourth dormant descriptor `wp-job-manager/open-jobs`, source projection and public job privacy policy. Pro consumes the projection with `method_exists` guards, enhances existing generic capabilities and owns the native `job-detail` card and fixed remote/location query provider; older Free omits that new card safely. Generic unrestricted job grids keep existing filled/date behavior. Saved nondefault `job_remote`/`job_location` rules require the explicit native source and loaded `job-query` capability. Free retains those rules and returns unavailable without their provider. Grids subject to native capability or custom query/access policies intentionally fail closed, including administrators, until an access-aware adapter can prove the result/count scope. No original definitions, private application metadata or Free features are moved/deleted.
+
+Current pair uses real WP/SQL fixtures with explicit WPJM API models; official WPJM 2.4.12 additionally passes isolated backend fixtures. Native browser/activation, query bridges, paid restrictions and broad versions remain uncertified. No owner configuration was changed. [PRD 0014](prd/0014-public-open-job-source.md) / [execution log](product-roadmap/15-implementation-log.md).
+
+## GM-M07 mappings/labels and GM-M08 EDD slice
+
+Free owns read-time identity/allowlist mapping, successful-save label notification, native locale scope, per-placement messages and EDD source identity. Pro recounts consume mapped config only when the helper exists. Pro supplies the new native EDD price block; older Free helpers are guarded, and Free preserves its serialized markup without registering a premium renderer. Six card registration touchpoints are verified; optional toolbar quick-add is not used for this secondary price field. Existing generic downloads and Free Woo fields retain their ownership. Known protected EDD file metadata is intentionally denied across editions. Real vendor/upgrade/version support remains uncertified; see [language](prd/0012-public-catalogue-language-context.md) and [EDD](prd/0013-edd-source-and-price-card.md) requirements.
+
+## GM-M07 language persistence
+
+Free owns configured-language validation, modern REST/DOM and signed legacy transport plus scoped post/term/SQL execution. Paired Pro contextual recounts normalize the same context before caching; older Free is guarded by class detection. SKU/text candidate language behavior is documented in Pro. Free-only and both load orders pass real-core fixtures with explicit API doubles, not installed WPML/Polylang packages. No stored config or existing Free entitlement changes. Real vendor versions, mappings/labels, TranslatePress/currency and full legacy HTTP certification remain open; [PRD 0012](prd/0012-public-catalogue-language-context.md).
+
 ## Legacy native embeds — GM-M06 follow-up
 
 The v2 legacy fallback now retains the shortcode's returned HTML as well as echoed notices. Optional host placement identity is forwarded through an additive fourth callback argument; ordinary WordPress shortcode content/tag positions and IDs remain. Failed legacy renders release buffers/recursion state. Free/paired/reverse/native-Woo fixtures retain public visibility; legacy JS/Slick teardown remains uncertified.
@@ -116,3 +146,55 @@ Each repository has its own `AGENTS.md`, implementation docs, skills, ADR/PRD in
 ## Proposed GridMaster 2.0 design
 
 The [initial redesign package](gridmaster-2.0/README.md) records new proposals dated 2026-11-04. It does not replace the observed runtime contracts above or certify a new version pair; no redesign feature is implemented by those documents.
+
+## Native Polylang continuation — 2026-11-30
+
+Free owns semantic placement language/direction, fail-closed vendor discovery/mapping/term handling and logical search geometry. Pro's existing guarded recount path requires no new hook, runtime key, configuration migration or application change for this slice. Checksum-pinned Polylang 3.9.2 passes native frontend/REST backend tests in Free/paired/reverse and native Woo coexistence modes; browser replay verifies two independent LTR/RTL placements. This does not certify paid multilingual commerce, native WPML, normal vendor activation or language routing modes. [Current evidence](prd/0012-public-catalogue-language-context.md).
+
+## Tutor learning-content prerequisite — 2026-11-30
+
+Free owns public type/list validation, final query/aggregate denial, early legacy protection, Builder metadata/unavailable-selection UX and import advisory. Pro public catalogue services now consume the shared post policy; its guarded older-Free bridge also rejects native learning types when only the older public-post method exists. Current Free + Pro is required for the complete query/Builder policy; standalone bridge tests are not broad historical certification. No saved schema/migration, license call or new card definition. Official Tutor 4.1.3 default/filtered registration fixtures pass across Free/paired/reverse and native Woo coexistence. Generic course overviews and unrelated CPTs retain their behavior. [PRD 0015](prd/0015-tutor-learning-content-boundary.md) / [central execution evidence](product-roadmap/15-implementation-log.md).
+
+## Vendor language transition failures — 2026-11-30
+
+Free verifies WPML scope entry/restoration and contains vendor-hook failures. Unconfirmed restoration makes later scopes fail closed within the same request. Pro's existing guarded recount path already maps this to unavailable counts without catalogue SQL; no new companion application change, migration or response key is required. WPML4/5 exception/mismatch API models pass; native WPML package certification remains open. [Current language contract](prd/0012-public-catalogue-language-context.md).
+
+## Tutor public course source — 2026-11-30
+
+`Tutor_Catalogue` adds dormant schema-1 `tutor-lms/courses` through the existing registry and bounded WP_Query pipeline. Native configured course identities are discovered after plugin initialization. Free supplies taxonomy/search/pagination and public overview safety. Both explicit and generic course paths decline unadapted callbacks on the four native catalogue-query hooks; protected learning remains unavailable. Final direct source projections also enforce schema/type/policy, with unavailable aggregate semantics. No vendor AJAX/global-query execution, source migration, student state or payment handler is added. Existing Builder source review and a styled scope notice explain the native detail handoff. [PRD 0016](prd/0016-tutor-public-course-source.md) owns guarded versions, acceptance and limitations.
+
+## Public course card continuation — 2026-11-30
+
+Pro adds native Tutor course difficulty/duration through the existing card editor, source-aware inserter and outline; Free retains premium definitions while remaining fully usable alone. Public course safety applies equally to generic/native sources and every card response. Unknown saved fields stay visible as unavailable until an explicit choice; missing native values hide and API failures have a localized status. No learning, student, enrollment or pricing data is published. [Public source contract](prd/0016-tutor-public-course-source.md) and the central execution log record native/backend versus unsaved-editor/recorded-response browser evidence separately. No complete Tutor integration or broad vendor/theme/browser certification is claimed.
+
+## Fixed course difficulty — 2026-11-30
+
+Saved `query.tutor_difficulty` uses native built-in identities; omitted/empty/`all_levels` means any difficulty. Non-neutral rules require explicit `tutor-lms/courses` schema 1 and loaded `tutor-query`. Existing source/runtime/final query validation preserves required rules and declines unavailable providers or incompatible source changes. Results, SQL projection and taxonomy counts share the fixed restriction; Pro adds its exact native predicate through the existing query hook. The Content tab offers conditional native-styled controls, unknown saved values, inactive-provider state and explicit clearing with focus restoration. No visitor control/transport, enrollment, price or source framework is added. [Current requirements/evidence](prd/0016-tutor-public-course-source.md).
+
+## Native course visitor filter and starter — 2026-11-30
+
+Pro's `tutor-difficulty` control grants only configured `gm_tutor_difficulty` state on the explicit ready native course source. Existing meta URL/REST/state/DOM contracts are reused; the native adapter consumes the virtual identity separately from raw-meta SQL. Strict single-level validation, generic-field conflict rejection, fixed-plus-visitor AND semantics and required-provider safety apply to results/projections/counts. Course cards and query behavior retain the public-only boundary. A source/capability/edition-gated starter preserves the configured native type and fixed rules. [PRD 0016](prd/0016-tutor-public-course-source.md) owns current evidence and limitations.
+
+Reset/Clear All now share one delegated listener within each filter root. This fixes unbound later Reset controls and duplicate Clear All requests when both facets exist, preserving selectors and teardown. Offline and native-response keyboard/single-request/sibling regressions cover the fix.
+
+### Premium-build feature handshake
+
+Current Pro advertises `GridMasterProPlugin::ADDONS_API = 1`. The Addons page warns when an active older Pro build lacks this marker: new Free can enforce its own public source/content gates, but cannot promise to prevent older Pro files, editor definitions or handlers from loading. Full premium dormancy requires the updated pair. The regression suite simulates the missing marker for the manager warning; an actual older premium archive/lifecycle was not certified. New Pro with older Free retains its previous behavior through class guards.
+
+## Tutor native price card companion — 2026-11-30
+
+The new secondary Pro course price block requires the updated Free public course policy. Free retains its markup and supplies addon mapping, both-editor whitelist compatibility and builder source capability gates; Pro conditionally loads its monetary provider and exposes native Tutor-engine formatting. Disabling Tutor suppresses registration and saved fallback HTML. No stored grid migration or Free feature removal. Tax/custom/linked-commerce modes remain unavailable with a course-pricing link. [Pro requirements/evidence](../../gridmaster-pro/docs/prd/0006-public-tutor-course-price.md).
+
+The Pro course price adapter now also supports bounded native linked Woo simple products when both addons are enabled. This reuses the existing public card-preparation hook without changing its payload or Free query/REST schemas. Native course pricing remains usable without Woo. EDD/customer-tax/custom-price contexts still use the pricing-options fallback. [Final owning policy](../../gridmaster-pro/docs/prd/0006-public-tutor-course-price.md).
+
+## Linked EDD course price continuation — 2026-11-30
+
+The existing Pro Course Price element can now render supported public EDD-linked course prices with both addon switches enabled. No new Free block/source/query/REST attribute or stored migration. Disabled/absent providers retain definitions and the existing unavailable behavior; Free alone remains usable. Native Tutor and linked Woo price behavior is preserved. [Pro policy/evidence](../../gridmaster-pro/docs/prd/0006-public-tutor-course-price.md) owns limitations, including unsupported tax/custom/services and broader lifecycle QA.
+
+## Public instructor field/profile companion — 2026-11-30
+
+Free's existing course-detail whitelist/catalog/outline and source review retain the new `instructors` field and optional `linkProfiles` boolean. Native instructor readiness uses additive `tutor-instructors`; Pro owns the optional public projection/renderer. The Tutor Addons switch gates all new functionality, including warmed capabilities. Free alone retains the block without rendering it; older Pro retains the attribute as unavailable. No query schema, transport, storage migration, hook payload or dedicated asset changes. Updated Free/Pro is the verified pair; older combinations beyond guarded absence are not certified. [Pro requirements](../../gridmaster-pro/docs/prd/0007-public-tutor-instructors.md).
+
+## Instructor query/filter companion — 2026-11-30
+
+Free adds canonical `tutor_instructor` validation and required query/facet capability checks to its existing course boundary, Content/Filters controls and additive instructor option-packet handling in the shipped core runtime. Pro owns native relationships, primary/additional approval predicates and aggregate options/counts. Both include/query/facet/source/asset paths stay behind Tutor Addons. Older Pro/Free-only must keep required definitions unavailable rather than broaden results. New Pro guards missing older-Free validation/projection APIs: neutral course grids continue, required new rules fail closed. The standalone compatibility test characterizes those guards; broad historical-version certification remains open. Existing hook signatures, source schema, ordinary Author behavior and old saved definitions remain intact. [Owning contract](../../gridmaster-pro/docs/prd/0008-tutor-instructor-filtering.md).

@@ -53,6 +53,8 @@ const blueprints = vm.runInNewContext( builder.slice( start, end ) + '\nblueprin
 	createBlock: ( name, attributes = {}, innerBlocks = [] ) => ( { name, attributes, innerBlocks } ),
 } );
 assert( blueprints.length > 0, 'No blueprints found' );
+const coursePreset = blueprints.find( item => item.id === 'public-tutor-courses' );
+assert(coursePreset && !Object.hasOwn(coursePreset.config.query, 'post_type') && !Object.hasOwn(coursePreset.config.query, 'tutor_difficulty'), 'Course preset preserves the reviewed native type and fixed difficulty');
 
 const registries = [ false, true ].map( ( withPro ) => ( {
 	server: serverRegistry( withPro ), editor: editorRegistry( withPro ),
@@ -62,7 +64,7 @@ const allowed = read( free, 'assets/blocks/editor.js' ).split( 'const defaultAll
 const proAllowed = read( pro, 'assets/js/pro-blocks-editor.js' ).split( 'const proBlocks = [' )[ 1 ].split( '];' )[ 0 ];
 const catalog = builder.slice( builder.indexOf( 'const defaultCategories' ), builder.indexOf( 'const blockMetaMap' ) );
 const metadata = builder.split( 'const blockMetaMap = {' )[ 1 ].split( '\n\t\t};' )[ 0 ];
-for ( const name of [ 'gridmaster/featured-image', 'gridmaster/post-meta', 'gridmaster/badge', 'gridmaster-pro/card-video', 'gridmaster-pro/video-lightbox', 'gridmaster-pro/product-price', 'gridmaster-pro/add-to-cart', 'gridmaster-pro/product-rating', 'gridmaster-pro/stock-status', 'gridmaster-pro/sale-countdown', 'gridmaster-pro/product-meta' ] ) {
+for ( const name of [ 'gridmaster/featured-image', 'gridmaster/post-meta', 'gridmaster/badge', 'gridmaster-pro/card-video', 'gridmaster-pro/video-lightbox', 'gridmaster-pro/product-price', 'gridmaster-pro/edd-price', 'gridmaster-pro/job-detail', 'gridmaster-pro/tutor-detail', 'gridmaster-pro/tutor-price', 'gridmaster-pro/add-to-cart', 'gridmaster-pro/product-rating', 'gridmaster-pro/stock-status', 'gridmaster-pro/sale-countdown', 'gridmaster-pro/product-meta', 'gridmaster-pro/badge', 'gridmaster-pro/action-bar', 'gridmaster-pro/variation-swatches', 'gridmaster-pro/product-compare', 'gridmaster-pro/request-quote', 'gridmaster-pro/quick-view', 'gridmaster-pro/bookmark-button' ] ) {
 	const index = name.startsWith( 'gridmaster-pro/' ) ? 1 : 0;
 	assert( registries[ index ].server.blocks[ name ] && registries[ index ].editor[ name ], `${ name }: PHP/editor registration` );
 	if ( ! index ) {
@@ -75,6 +77,20 @@ for ( const name of [ 'gridmaster/featured-image', 'gridmaster/post-meta', 'grid
 	assert( metadata.includes( `'${ name }':` ), `${ name }: outline metadata` );
 }
 for ( const name of [ 'gridmaster-pro/product-price', 'gridmaster-pro/add-to-cart' ] ) assert( registries[0].server.blocks[name] && registries[0].editor[name], `${name}: Free-only registration` );
+assert.equal(registries[1].server.blocks['gridmaster-pro/tutor-price'].showRegularPrice.type, 'boolean');
+assert.equal(registries[1].editor['gridmaster-pro/tutor-price'].showRegularPrice.default, true);
+assert(!registries[0].server.blocks['gridmaster-pro/tutor-price'] && !registries[0].editor['gridmaster-pro/tutor-price']);
+assert.equal(registries[1].server.blocks['gridmaster-pro/tutor-detail'].field.type, 'string');
+assert.equal(registries[1].editor['gridmaster-pro/tutor-detail'].field.default, 'difficulty');
+assert.equal(registries[1].server.blocks['gridmaster-pro/tutor-detail'].linkProfiles.type, 'boolean');
+assert.equal(registries[1].editor['gridmaster-pro/tutor-detail'].linkProfiles.default, false);
+assert(!registries[0].server.blocks['gridmaster-pro/tutor-detail'] && !registries[0].editor['gridmaster-pro/tutor-detail'], 'Native course details remain a Pro registration');
+assert.equal(registries[1].server.blocks['gridmaster-pro/job-detail'].field.type, 'string');
+assert.equal(registries[1].editor['gridmaster-pro/job-detail'].field.default, 'company');
+assert(!registries[0].server.blocks['gridmaster-pro/job-detail'] && !registries[0].editor['gridmaster-pro/job-detail'], 'Native job details remain a Pro registration');
+assert.equal(registries[1].server.blocks['gridmaster-pro/edd-price'].variableFormat.type, 'string');
+assert.equal(registries[1].editor['gridmaster-pro/edd-price'].variableFormat.default, 'range');
+assert(!registries[0].server.blocks['gridmaster-pro/edd-price'] && !registries[0].editor['gridmaster-pro/edd-price'], 'Native EDD pricing remains a Pro registration');
 assert( builder.includes( "addBlock( 'gridmaster/featured-image'" ) && builder.includes( 'gm-quick-video-btn' ), 'Primary image/video quick-add controls' );
 console.log( 'PASS rendering-only card changes: six registration touchpoints retained' );
 const coreDir = process.env.WP_BLOCKS_DIR || path.resolve( free, '../../../wp-includes/blocks' );

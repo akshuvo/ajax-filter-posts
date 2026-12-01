@@ -3,10 +3,11 @@
 
 // Real editor assets, unsaved in-memory fixtures only. Grid writes are blocked.
 const assert = require('node:assert/strict');
-const { chromium } = require('@playwright/test');
+const { expect } = require('@playwright/test');
+const { browserType, browserName } = require('./browser-engine');
 const base = process.env.GM_TEST_URL || 'http://grid-master.local';
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await browserType.launch({ headless: true });
   try {
     const context = await browser.newContext({ acceptDownloads: true });
     const page = await context.newPage();
@@ -84,7 +85,7 @@ const base = process.env.GM_TEST_URL || 'http://grid-master.local';
     assert(await page.getByRole('button', { name: /WooCommerce Price Range Slider/ }).isEnabled());
     for (const scenario of ['inactive', 'unknown']) {
       const fixturePage = await page.context().newPage();
-      fixturePage.on('pageerror', error => errors.push(error.message));
+      fixturePage.on('pageerror', error => errors.push(error.stack || error.message));
       await fixturePage.route('**/wp-json/gridmaster/**', route => {
         if (!['GET', 'HEAD'].includes(route.request().method()) && !route.request().url().includes('/preview')) {
           writes.push('fixture grid write');
@@ -106,8 +107,89 @@ const base = process.env.GM_TEST_URL || 'http://grid-master.local';
       assert.equal(await fixturePage.getByLabel('Content source', { exact: true }).inputValue(), scenario === 'inactive' ? 'woocommerce/products' : 'fixture/missing', 'Unavailable saved source is not replaced by the first available option');
       await fixturePage.close();
     }
+    for (const scenario of ['unavailable-type', 'csv-additional']) {
+      const fixturePage = await page.context().newPage();
+      fixturePage.on('pageerror', error => errors.push(error.stack || error.message));
+      await fixturePage.route('**/wp-json/gridmaster/**', route => {
+        if (!['GET', 'HEAD'].includes(route.request().method()) && !route.request().url().includes('/preview')) { writes.push('fixture grid write'); return route.abort(); }
+        return route.continue();
+      });
+      await fixturePage.addInitScript(mode => {
+        let initial;
+        Object.defineProperty(window, 'gridmasterBuilderData', { configurable: true, get: () => initial, set: value => {
+          value.config = { ...value.config, query: { ...value.config.query, post_type: mode === 'unavailable-type' ? ['lesson', 'post', 'fixture_hidden'] : 'post,fixture_hidden' }, source: { id: 'wordpress/posts', schema_version: 1 } };
+          value.metadata.post_types = value.metadata.post_types.filter(type => !['lesson', 'fixture_hidden'].includes(type.name));
+          initial = value;
+        } });
+      }, scenario);
+      await fixturePage.goto(base + '/wp-admin/admin.php?page=gridmaster-builder');
+      await fixturePage.getByRole('tab', { name: /Content/ }).click();
+      const primary = fixturePage.getByLabel('Primary Post Type', { exact: true });
+      await expect(primary).toHaveValue(scenario === 'unavailable-type' ? 'lesson' : 'post');
+      await expect(fixturePage.getByRole('tabpanel').getByText(/Saved post types are unavailable:/)).toBeVisible();
+      if (scenario === 'unavailable-type') {
+        await expect(primary.locator('option:checked')).toHaveText('Saved post type unavailable: lesson');
+        assert(await primary.locator('option:checked').isDisabled());
+        await fixturePage.getByRole('tab', { name: /Card/ }).click();
+        await fixturePage.getByRole('tab', { name: /Content/ }).click();
+        await expect(primary).toHaveValue('lesson');
+      }
+      await fixturePage.getByRole('button', { name: 'Remove unavailable additional types', exact: true }).click();
+      await expect(primary).toBeFocused().catch(error => { throw new Error(error.message + ' scenario=' + scenario + ' errors=' + JSON.stringify(errors)); });
+      if (scenario === 'unavailable-type') {
+        await expect(fixturePage.getByRole('tabpanel').getByText(/Saved post types are unavailable:/)).toContainText('lesson.');
+        await primary.selectOption('post');
+      }
+      await expect(primary).toHaveValue('post');
+      await expect(fixturePage.getByRole('tabpanel').getByText(/Saved post types are unavailable:/)).toHaveCount(0);
+      await fixturePage.close();
+    }
+    for (const scenario of ['tutor-active', 'tutor-inactive']) {
+      const fixturePage = await page.context().newPage();
+      fixturePage.on('pageerror', error => errors.push(error.stack || error.message));
+      await fixturePage.route('**/wp-json/gridmaster/**', route => {
+        if (!['GET', 'HEAD'].includes(route.request().method()) && !route.request().url().includes('/preview')) { writes.push('fixture grid write'); return route.abort(); }
+        return route.continue();
+      });
+      await fixturePage.addInitScript(mode => {
+        let initial;
+        Object.defineProperty(window, 'gridmasterBuilderData', { configurable: true, get: () => initial, set: value => {
+          const source = { id: 'tutor-lms/courses', schema_version: 1, label: 'Tutor LMS: public course overviews', post_types: ['gm_course_catalogue'], capabilities: ['wp-query', 'taxonomy', 'search', 'pagination'], available: mode === 'tutor-active', message: mode === 'tutor-active' ? '' : 'Fixture Tutor dependency inactive.' };
+          value.metadata.sources = [...value.metadata.sources.filter(item => item.id !== source.id), source];
+          value.metadata.post_types = [...value.metadata.post_types, { name: 'gm_course_catalogue', label: 'Native course fixture' }];
+          value.config = { ...value.config, facets: [], query: { post_type: mode === 'tutor-active' ? 'post' : 'gm_course_catalogue', ...(mode === 'tutor-inactive' ? { tutor_difficulty: 'expert' } : {}) }, ...(mode === 'tutor-inactive' ? { source: { id: source.id, schema_version: 1 } } : {}) };
+          initial = value;
+        } });
+      }, scenario);
+      await fixturePage.goto(base + '/wp-admin/admin.php?page=gridmaster-builder');
+      await fixturePage.getByRole('tab', { name: /Content/ }).click();
+      const selector = fixturePage.getByLabel('Content source', { exact: true });
+      if (scenario === 'tutor-active') {
+        await selector.focus(); await selector.selectOption('tutor-lms/courses');
+        const review = fixturePage.getByRole('dialog', { name: 'Review content source change' });
+        await expect(review).toContainText('gm_course_catalogue');
+        await fixturePage.keyboard.press('Escape');
+        await expect(selector).toBeFocused(); await expect(selector).toHaveValue('wordpress/posts');
+        await selector.selectOption('tutor-lms/courses');
+        await review.getByRole('button', { name: 'Change draft source', exact: true }).click();
+      } else {
+        assert(await selector.locator('option:checked').isDisabled());
+        await expect(fixturePage.getByRole('tabpanel').getByText('Fixture Tutor dependency inactive.', { exact: true })).toBeVisible();
+        const difficulty = fixturePage.getByLabel('Course difficulty', { exact: true });
+        await expect(difficulty).toHaveValue('expert'); await expect(difficulty).toBeDisabled();
+        await fixturePage.getByRole('button', { name: 'Clear fixed course difficulty', exact: true }).click();
+        await expect(selector).toBeFocused(); await expect(difficulty).toHaveValue('all_levels');
+      }
+      await expect(selector).toHaveValue('tutor-lms/courses');
+      await expect(fixturePage.getByLabel('Primary Post Type', { exact: true })).toHaveValue('gm_course_catalogue');
+      await expect(fixturePage.getByRole('tabpanel').getByText(/Public course overviews only\./)).toBeVisible();
+      await fixturePage.getByRole('tab', { name: /Card/ }).click();
+      await fixturePage.getByRole('tab', { name: /Content/ }).click();
+      await expect(selector).toHaveValue('tutor-lms/courses');
+      await fixturePage.close();
+    }
     assert.equal(writes.length, 0, 'No grid write attempted');
     assert.deepEqual(errors, [], 'No editor JavaScript errors');
-    console.log('PASS live unsaved Builder: capability warning, review/download, keyboard focus, 375px, source/post type change, Woo filters, inactive/unknown-source fixtures; zero grid writes');
+    console.log(browserName + ': PASS live unsaved Builder: capability review/download, keyboard/mobile, source/type/Woo, inactive/unknown sources, unavailable saved types/CSV retention/removal/focus, Tutor source review/scope/inactive retention; zero grid writes. Tutor metadata is a fixture, not vendor activation certification.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error.message); process.exitCode = 1; });

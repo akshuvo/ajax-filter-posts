@@ -77,17 +77,25 @@ class Term_Options {
 			return null;
 		}
 		foreach ( $rows as $row ) {
-			$counts[ (int) $row->term_id ] = (int) $row->cnt;
+			if ( array_key_exists( (int) $row->term_id, $counts ) ) { $counts[ (int) $row->term_id ] = (int) $row->cnt; }
 		}
 		self::$counts[ $key ] = $counts;
 		return $counts;
 	}
 
 	public static function get( $facet, $runtime, $args ) {
+		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) {
+			return \GridMaster\Integrations\Language_Context::run( $runtime['language'] ?? null, static function () use ( $facet, $runtime, $args ) {
+				return self::get_in_language( $facet, $runtime, $args );
+			} );
+		}
+		return self::get_in_language( $facet, $runtime, $args );
+	}
+
+	private static function get_in_language( $facet, $runtime, $args ) {
 		global $wpdb;
 		$taxonomy = $args['taxonomy'];
-		$query = $facet['grid_config']['query'] ?? array( 'post_type' => 'post' );
-		$query['facets'] = $facet['grid_config']['facets'] ?? array();
+		$query = \GridMaster\Sources\Source_Registry::query_config( $facet['grid_config'] ?? array() );
 		$selected = (array) ( $runtime['facets'][ $taxonomy ] ?? array() );
 		unset( $runtime['facets'][ $taxonomy ] );
 		$scope = Query_Builder::matching_ids_sql( $query, $runtime );

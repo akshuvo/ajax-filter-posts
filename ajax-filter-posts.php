@@ -15,6 +15,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/inc/Integrations/Addons.php';
+
 /**
  * The main plugin class
  */
@@ -94,6 +96,10 @@ final class GridMasterPlugin {
 	 */
 	public function init_plugin() {
 
+		add_filter( 'pre_render_block', array( '\GridMaster\Integrations\Addons', 'pre_render_block' ), 99, 2 );
+
+		add_filter( 'render_block', array( '\GridMaster\Integrations\Addons', 'pre_render_block' ), 99, 2 );
+
 		// Storage and CPT.
 		require_once GRIDMASTER_PATH . '/inc/Storage/Layout_CPT.php';
 		require_once GRIDMASTER_PATH . '/inc/Storage/Grid_Repository.php';
@@ -118,10 +124,16 @@ final class GridMasterPlugin {
 
 		// Query and Renderer Engines.
 		require_once GRIDMASTER_PATH . '/inc/Integrations/Language_Context.php';
+		require_once GRIDMASTER_PATH . '/inc/Integrations/Language_Config.php';
+		require_once GRIDMASTER_PATH . '/inc/Integrations/Language_Labels.php';
+		add_action( 'gridmaster_saved_grid', array( '\GridMaster\Integrations\Language_Labels', 'register_saved' ), 10, 2 );
 		require_once GRIDMASTER_PATH . '/inc/Sources/Source_Registry.php';
+		require_once GRIDMASTER_PATH . '/inc/Sources/Tutor_Catalogue.php';
+		require_once GRIDMASTER_PATH . '/inc/Sources/Job_Manager.php';
+		if ( \GridMaster\Integrations\Addons::enabled( 'wp-job-manager' ) ) { \GridMaster\Sources\Job_Manager::register(); }
 		require_once GRIDMASTER_PATH . '/inc/Engine/Runtime_Policy.php';
 		require_once GRIDMASTER_PATH . '/inc/Fields/Published_Fields.php';
-		require_once GRIDMASTER_PATH . '/inc/Commerce/Woo_Catalog.php';
+		if ( \GridMaster\Integrations\Addons::enabled( 'woocommerce' ) ) { require_once GRIDMASTER_PATH . '/inc/Commerce/Woo_Catalog.php'; }
 		require_once GRIDMASTER_PATH . '/inc/Engine/Query_Builder.php';
 		require_once GRIDMASTER_PATH . '/inc/Engine/Grid_Renderer.php';
 		require_once GRIDMASTER_PATH . '/inc/Diagnostics/Site_Health.php';
@@ -164,6 +176,7 @@ final class GridMasterPlugin {
 	 * Do stuff upon plugin activation
 	 */
 	public function activate() {
+		\GridMaster\Integrations\Addons::initialize_new_install();
 		// Save timestamp for plugin activation.
 		update_option( 'gridmaster_activation_time', time() );
 

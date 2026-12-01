@@ -1,9 +1,13 @@
 # GM-M08 — Easy Digital Downloads native catalogue
 
-- Status: **Proposed — not implemented or verified**. Conditional/deferred slices require the funding/evidence gates below.
+- Status: **Source/native price-card/starter slice locally implemented; full milestone open**. Price queries, purchase actions and broader vendor certification remain open.
 - Estimate: 5–8 days; excludes prerequisites and owner-review delay.
 - Complexity / risk: Medium; variable pricing/query semantics.
-- Authority: product owner; this document is scope for a future session, not approval to implement.
+- Authority: product owner’s standing sequential implementation instruction; no new per-slice approval is required.
+
+## Current slice
+
+[PRD 0013](../../prd/0013-edd-source-and-price-card.md) records the Free dormant source, Pro native price block, detail-link reuse, file-metadata guard and complete six-touchpoint registration checklist (quick-add optional for this secondary field). Official EDD 3.7.3 source was inspected and subsequently executed in checksum-pinned temporary backend fixtures, separately from API models. Native default-price reads were found to repair metadata; the Pro public card now suppresses that targeted repair and restores hooks in `finally`. Actual Builder insertion and source review are tested with an unsaved capability fixture. No EDD package is installed/activated on the owner site. Current native backend interactions have evidence; activation/vendor browser/paid-extension/wider-version certification remains open.
 
 ## Objective and business/customer value
 

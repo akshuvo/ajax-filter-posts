@@ -13,7 +13,7 @@ $grid    = $grid_id ? Grid_Repository::get( $grid_id ) : null;
 $post_types    = get_post_types( array( 'public' => true ), 'objects' );
 $formatted_pts = array();
 foreach ( $post_types as $pt ) {
-	if ( 'attachment' === $pt->name ) {
+	if ( 'attachment' === $pt->name || ! \GridMaster\Engine\Runtime_Policy::is_public_type( $pt->name ) ) {
 		continue;
 	}
 	$formatted_pts[] = array(
@@ -41,6 +41,8 @@ $initial_data = array(
 	'restUrl'        => esc_url_raw( rest_url( 'gridmaster/v2/' ) ),
 	'nonce'          => wp_create_nonce( 'wp_rest' ),
 	'adminUrl'       => admin_url( 'admin.php?page=gridmaster' ),
+	'disabledAddonBlocks' => \GridMaster\Integrations\Addons::disabled_blocks(),
+	'addonsUrl'      => admin_url( 'admin.php?page=gridmaster-addons' ),
 	'isPro'          => defined( 'GRIDMASTER_PRO_VERSION' ),
 	'frontendCssUrl' => esc_url_raw( GRIDMASTER_ASSETS . 'css/frontend-v2.css' ),
 	'dashiconsCssUrl' => esc_url_raw( includes_url( 'css/dashicons.min.css' ) ),

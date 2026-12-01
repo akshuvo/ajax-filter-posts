@@ -88,6 +88,33 @@ if ( in_array( $argv[1] ?? '', array( 'woo-free', 'woo-paired' ), true ) ) {
 	WC_Post_Types::register_post_types();
 	WC_Install::create_terms();
 }
+if ( 'native' === getenv( 'GM_TEST_EDD' ) ) {
+	$edd_package = realpath( getenv( 'GM_TEST_EDD_NATIVE' ) ?: '' );
+	if ( ! $edd_package || 0 !== strpos( $edd_package, realpath( __DIR__ ) . '/.native-edd-' ) || '/easy-digital-downloads/easy-digital-downloads.php' !== substr( $edd_package, -strlen( '/easy-digital-downloads/easy-digital-downloads.php' ) ) ) { fwrite( STDERR, "Invalid temporary native EDD fixture path.\n" ); exit( 1 ); }
+	add_filter( 'pre_http_request', static function () { return new WP_Error( 'fixture_http_blocked', 'No external HTTP in native EDD fixtures' ); } );
+	update_option( 'edd_settings', array( 'currency' => 'USD', 'currency_position' => 'before', 'decimal_separator' => '.', 'thousands_separator' => ',' ), false );
+	require $edd_package;
+	// Native EDD normally bootstraps on plugins_loaded priority 4, before this harness phase.
+	Easy_Digital_Downloads::instance( $edd_package );
+	edd_setup_components();
+	// Native test/tool helper creates component tables only in the newly created database.
+	edd_install_component_database_tables();
+} elseif ( '1' === getenv( 'GM_TEST_EDD' ) ) { require __DIR__ . '/edd-api-doubles.php'; }
+if ( 'native' === getenv( 'GM_TEST_WPJM' ) ) {
+	$job_package = realpath( getenv( 'GM_TEST_WPJM_NATIVE' ) ?: '' );
+	$job_fixture_root = realpath( __DIR__ );
+	if ( ! $job_package || 0 !== strpos( $job_package, $job_fixture_root . '/.native-job-manager-' ) || '/wp-job-manager/wp-job-manager.php' !== substr( $job_package, -strlen( '/wp-job-manager/wp-job-manager.php' ) ) ) { fwrite( STDERR, "Invalid temporary native job fixture path.\n" ); exit( 1 ); }
+	add_filter( 'pre_http_request', static function () { return new WP_Error( 'fixture_http_blocked', 'No external HTTP in native job fixtures' ); } );
+	foreach ( array( 'job_manager_enable_categories' => 1, 'job_manager_enable_types' => 1, 'job_manager_enable_salary' => 1, 'job_manager_enable_salary_currency' => 1, 'job_manager_enable_salary_unit' => 1, 'job_manager_default_salary_currency' => 'USD', 'job_manager_default_salary_unit' => 'YEAR' ) as $key => $value ) { update_option( $key, $value, false ); }
+	require $job_package;
+	// This harness loads dependencies after wp-settings; reproduce the native template phase explicitly.
+	WPJM()->include_template_functions();
+} elseif ( '1' === getenv( 'GM_TEST_WPJM' ) ) { require __DIR__ . '/job-manager-api-doubles.php'; }
+if ( getenv( 'GM_TEST_ADDONS_FIXTURE' ) ) {
+	$addon_mode = getenv( 'GM_TEST_ADDONS_FIXTURE' );
+	$addon_settings = 'malformed' === $addon_mode ? array( 'schema_version' => 999, 'addons' => array() ) : array( 'schema_version' => 1, 'addons' => 'off' === $addon_mode ? array() : array( $addon_mode => true ) );
+	update_option( 'gridmaster_addons', $addon_settings, false );
+}
 if ( 'pro-only' === ( $argv[1] ?? '' ) ) {
 	require dirname( __DIR__, 2 ) . '/docs/examples/post-backed-source.php';
 	\Acme\GridMasterLibrary\register_source();
@@ -123,11 +150,17 @@ function gm_check( $condition, $message ) {
 		fwrite( STDERR, "FAIL: $message\n" );
 	}
 }
+if ( getenv( 'GM_TEST_ADDONS_FIXTURE' ) ) {
+	require __DIR__ . '/addons-fixtures.php';
+	printf( "%s addons/%s: %d passed, %d failed (disposable WordPress database)\n", $argv[1], getenv( 'GM_TEST_ADDONS_FIXTURE' ), $passed, $failed );
+	exit( $failed ? 1 : 0 );
+}
 function gm_request( $method, $route, $params = array() ) {
 	$request = new WP_REST_Request( $method, $route );
 	if ( 'GET' === $method ) { $request->set_query_params( $params ); } else { $request->set_body_params( $params ); }
 	return rest_do_request( $request );
 }
+if ( 'native' === getenv( 'GM_TEST_TUTOR' ) ) { require __DIR__ . '/tutor-native-bootstrap.php'; }
 $admin = get_user_by( 'login', 'gm_test_admin' )->ID;
 $editor = wp_insert_user( array( 'user_login' => 'gm_editor', 'user_pass' => 'fixture', 'role' => 'editor' ) );
 $public = wp_insert_post( array( 'post_title' => 'Visible public fixture', 'post_status' => 'publish', 'post_type' => 'post' ) );
@@ -182,7 +215,12 @@ $config['custom_code'] = array( 'css' => '{{GRID}} { color: inherit; }', 'js' =>
 $grid = \GridMaster\Storage\Grid_Repository::save( array( 'title' => 'Contract fixture', 'config' => $config ) );
 gm_check( is_int( $grid ) && $grid > 0, 'Saved grid fixture' );
 $sources = \GridMaster\Sources\Source_Registry::get_all();
-gm_check( 2 === count( $sources ) && true === $sources[0]['available'] && ( function_exists( 'wc_get_product' ) && post_type_exists( 'product' ) ) === $sources[1]['available'], 'Core source descriptors reflect actual dependency availability without site activation' );
+gm_check( 5 === count( $sources ) && true === $sources[0]['available'] && ( function_exists( 'wc_get_product' ) && post_type_exists( 'product' ) ) === $sources[1]['available'] && 'edd/downloads' === $sources[2]['id'] && 'wp-job-manager/open-jobs' === $sources[3]['id'] && 'tutor-lms/courses' === $sources[4]['id'], 'Core source descriptors reflect actual dependency availability without site activation' );
+if ( ! defined( 'TUTOR_VERSION' ) ) {
+	gm_check( false === $sources[4]['available'] && 'missing_dependency' === $sources[4]['reason'], 'Inactive Tutor source is dormant without native API calls' );
+	$inactive_tutor = array( 'source' => array( 'id' => 'tutor-lms/courses', 'schema_version' => 1 ), 'query' => array( 'post_type' => 'courses' ) );
+	gm_check( ! \GridMaster\Sources\Source_Registry::validate_config( $inactive_tutor ) && null === \GridMaster\Engine\Query_Builder::matching_ids_sql( \GridMaster\Sources\Source_Registry::query_config( $inactive_tutor ) ), 'Inactive native course source cannot fall back to unrelated public content' );
+}
 gm_check( is_wp_error( \GridMaster\Sources\Source_Registry::register( 'wordpress/posts', array( 'label' => 'Override' ) ) ), 'Core source IDs cannot be overwritten' );
 gm_check( is_wp_error( \GridMaster\Sources\Source_Registry::register( 'invalid-id', array( 'label' => 'Invalid' ) ) ), 'Source IDs must be namespaced' );
 $probe_calls = 0;
@@ -454,6 +492,13 @@ if ( in_array( $argv[1], array( 'paired', 'reverse', 'woo-paired' ), true ) ) {
 	gm_check( 1 === $guest_counts['counts']['category'][ $term ] && 0 === $admin_counts['counts']['category'][ $term ], 'Counts retain SQL-level access filters and do not cross viewer cache partitions' );
 	gm_check( '' === $pro->resolve_video_url( $public, array( 'videoMetaKey' => '_gm_secret' ) ), 'Pro video raw protected key blocked' );
 	gm_check( '' === $pro->resolve_poster_url( $public, array( 'posterSourceType' => 'custom_meta', 'posterMetaKey' => '_gm_secret' ) ), 'Pro poster raw protected key blocked' );
+	$empty_video_block = new WP_Block( array( 'blockName' => 'gridmaster-pro/video-lightbox', 'attrs' => array(), 'innerBlocks' => array(), 'innerHTML' => '', 'innerContent' => array() ), array( 'postId' => $public, 'postType' => 'post' ) );
+	gm_check( '' === $pro->render_video_lightbox( array( 'sourceType' => 'static_url' ), '', $empty_video_block ), 'An empty public lightbox never substitutes an unrelated demo video' );
+	$explicit_video = 'https://media.example.invalid/public-preview.mp4';
+	$explicit_lightbox = $pro->render_video_lightbox( array( 'sourceType' => 'static_url', 'staticUrl' => $explicit_video, 'buttonStyle' => 'pill_button' ), '', $empty_video_block );
+	gm_check( false !== strpos( $explicit_lightbox, esc_url( $explicit_video ) ) && false !== strpos( $explicit_lightbox, 'gm-video-pill-btn' ), 'An explicit public static lightbox retains its destination and button style' );
+	gm_check( false !== strpos( $pro->render_video_lightbox( array( 'sourceType' => 'static_url', 'fallbackUrl' => $explicit_video ), '', $empty_video_block ), esc_url( $explicit_video ) ), 'An explicitly configured lightbox fallback remains supported' );
+	gm_check( '' === $pro->render_video_lightbox( array( 'sourceType' => 'custom_meta', 'videoMetaKey' => '_gm_secret', 'fallbackUrl' => $explicit_video ), '', $empty_video_block ), 'A protected source never falls through to a playable lightbox fallback' );
 	update_post_meta( $password, 'city', 'PASSWORD_OPTION_SECRET' );
 	update_post_meta( $public, 'city', 'Visible city' );
 	$facet_html = \GridMasterPro\Facets\Meta_Filter_Facet::render( array( 'meta_key' => 'city', 'control_type' => 'select' ), $grid );
@@ -491,5 +536,10 @@ if ( in_array( $argv[1], array( 'woo-free', 'woo-paired' ), true ) ) {
 if ( 'paired' === $argv[1] && getenv( 'GM_TEST_SCALE' ) ) {
 	require dirname( __DIR__, 3 ) . '/gridmaster-pro/tests/test_recount_scale.php';
 }
+require __DIR__ . '/edd-fixtures.php';
+require __DIR__ . '/job-manager-fixtures.php';
+require __DIR__ . '/language-fixtures.php';
+if ( 'polylang-native' === getenv( 'GM_TEST_LANGUAGE' ) ) { require __DIR__ . '/polylang-native-fixtures.php'; }
+if ( 'native' === getenv( 'GM_TEST_TUTOR' ) ) { require __DIR__ . '/tutor-native-fixtures.php'; }
 printf( "%s: %d passed, %d failed (disposable WordPress database)\n", $argv[1], $passed, $failed );
 exit( $failed ? 1 : 0 );

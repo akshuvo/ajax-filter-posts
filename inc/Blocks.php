@@ -305,7 +305,7 @@ class Blocks {
 
 		// Free fallback server-side registration for basic WooCommerce blocks when Pro is not active.
 		$registry = \WP_Block_Type_Registry::get_instance();
-		if ( ! $registry->is_registered( 'gridmaster-pro/product-price' ) ) {
+		if ( ( ! class_exists( '\GridMaster\Integrations\Addons' ) || \GridMaster\Integrations\Addons::enabled( 'woocommerce' ) ) && ! $registry->is_registered( 'gridmaster-pro/product-price' ) ) {
 			register_block_type(
 				'gridmaster-pro/product-price',
 				array(
@@ -324,7 +324,7 @@ class Blocks {
 			);
 		}
 
-		if ( ! $registry->is_registered( 'gridmaster-pro/add-to-cart' ) ) {
+		if ( ( ! class_exists( '\GridMaster\Integrations\Addons' ) || \GridMaster\Integrations\Addons::enabled( 'woocommerce' ) ) && ! $registry->is_registered( 'gridmaster-pro/add-to-cart' ) ) {
 			register_block_type(
 				'gridmaster-pro/add-to-cart',
 				array(
@@ -355,6 +355,8 @@ class Blocks {
 			GRIDMASTER_VERSION,
 			true
 		);
+
+		if ( class_exists( '\GridMaster\Integrations\Addons' ) ) { wp_localize_script( 'gridmaster-blocks-editor', 'gridmasterAddonData', array( 'disabledBlocks' => \GridMaster\Integrations\Addons::disabled_blocks() ) ); }
 
 		wp_register_style(
 			'gridmaster-blocks-editor',
@@ -679,7 +681,7 @@ class Blocks {
 		}
 
 		$has_hover_img = false;
-		if ( empty( $block->context['gridmaster/commerce']['variation_id'] ) && ! empty( $attributes['wooHoverGalleryImage'] ) && function_exists( 'wc_get_product' ) ) {
+		if ( empty( $block->context['gridmaster/commerce']['variation_id'] ) && ! empty( $attributes['wooHoverGalleryImage'] ) && ( ! class_exists( '\GridMaster\Integrations\Addons' ) || \GridMaster\Integrations\Addons::enabled( 'woocommerce' ) ) && function_exists( 'wc_get_product' ) ) {
 			$product = wc_get_product( $post_id );
 			if ( $product ) {
 				$gallery_ids = $product->get_gallery_image_ids();
@@ -1220,6 +1222,7 @@ class Blocks {
 		}
 
 		$badge_type = ! empty( $attributes['badgeType'] ) ? $attributes['badgeType'] : 'static';
+		if ( in_array( $badge_type, array( 'sale', 'discount' ), true ) && class_exists( '\GridMaster\Integrations\Addons' ) && ! \GridMaster\Integrations\Addons::enabled( 'woocommerce' ) ) { return ''; }
 		$is_preview = is_admin() || ( defined( 'REST_REQUEST' ) && REST_REQUEST && false !== strpos( isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '', '/preview' ) );
 		$label      = '';
 
@@ -1237,7 +1240,7 @@ class Blocks {
 				$label = is_array( $meta_val ) ? implode( ', ', $meta_val ) : (string) $meta_val;
 			}
 		} elseif ( 'sale' === $badge_type ) {
-			if ( function_exists( 'wc_get_product' ) ) {
+			if ( ( ! class_exists( '\GridMaster\Integrations\Addons' ) || \GridMaster\Integrations\Addons::enabled( 'woocommerce' ) ) && function_exists( 'wc_get_product' ) ) {
 				$product = wc_get_product( $post_id );
 				if ( $product && $product->is_on_sale() ) {
 					$label = ! empty( $attributes['text'] ) && 'Featured' !== $attributes['text'] ? sanitize_text_field( $attributes['text'] ) : __( 'Sale!', 'ajax-filter-posts' );
@@ -1252,7 +1255,7 @@ class Blocks {
 				return '';
 			}
 		} elseif ( 'discount' === $badge_type ) {
-			if ( function_exists( 'wc_get_product' ) ) {
+			if ( ( ! class_exists( '\GridMaster\Integrations\Addons' ) || \GridMaster\Integrations\Addons::enabled( 'woocommerce' ) ) && function_exists( 'wc_get_product' ) ) {
 				$product = wc_get_product( $post_id );
 				if ( $product && $product->is_on_sale() ) {
 					if ( $product->is_type( 'variable' ) ) {
@@ -1313,13 +1316,14 @@ class Blocks {
 	 * Free Fallback Renderer: WooCommerce Product Price (`gridmaster-pro/product-price`).
 	 */
 	public function render_free_product_price( $attributes, $content, $block ) {
+		if ( class_exists( '\GridMaster\Integrations\Addons' ) && ! \GridMaster\Integrations\Addons::enabled( 'woocommerce' ) ) { return ''; }
 		$post_id = $this->get_context_post_id( $attributes, $block );
 		if ( ! $post_id || ! \GridMaster\Engine\Runtime_Policy::is_public_post( $post_id ) ) {
 			return '';
 		}
 
 		$price_html = '';
-		if ( function_exists( 'wc_get_product' ) ) {
+		if ( ( ! class_exists( '\GridMaster\Integrations\Addons' ) || \GridMaster\Integrations\Addons::enabled( 'woocommerce' ) ) && function_exists( 'wc_get_product' ) ) {
 			$product = wc_get_product( $post_id );
 			if ( $product ) {
 				$price_html = $product->get_price_html();
@@ -1347,6 +1351,7 @@ class Blocks {
 	 * Free Fallback Renderer: WooCommerce Add to Cart (`gridmaster-pro/add-to-cart`).
 	 */
 	public function render_free_add_to_cart( $attributes, $content, $block ) {
+		if ( class_exists( '\GridMaster\Integrations\Addons' ) && ! \GridMaster\Integrations\Addons::enabled( 'woocommerce' ) ) { return ''; }
 		$post_id = $this->get_context_post_id( $attributes, $block );
 		if ( ! $post_id ) {
 			return '';
@@ -1369,7 +1374,7 @@ class Blocks {
 
 		$icon_html = $show_icon ? '<span class="gm-icon gm-icon-cart" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg></span> ' : '';
 
-		if ( function_exists( 'wc_get_product' ) ) {
+		if ( ( ! class_exists( '\GridMaster\Integrations\Addons' ) || \GridMaster\Integrations\Addons::enabled( 'woocommerce' ) ) && function_exists( 'wc_get_product' ) ) {
 			$product = wc_get_product( $post_id );
 			if ( $product ) {
 				$native_type = $product->is_type( array( 'simple', 'variable', 'grouped', 'external' ) );
@@ -1408,7 +1413,7 @@ class Blocks {
 
 		$post_obj    = get_post( $post_id );
 		$product_sku = '';
-		$is_product  = ( $post_obj && 'product' === $post_obj->post_type && function_exists( 'wc_get_product' ) );
+		$is_product  = ( $post_obj && 'product' === $post_obj->post_type && ( ! class_exists( '\GridMaster\Integrations\Addons' ) || \GridMaster\Integrations\Addons::enabled( 'woocommerce' ) ) && function_exists( 'wc_get_product' ) );
 		$wc_product  = $is_product ? wc_get_product( $post_id ) : null;
 		if ( $wc_product && method_exists( $wc_product, 'get_sku' ) ) {
 			$product_sku = (string) $wc_product->get_sku();

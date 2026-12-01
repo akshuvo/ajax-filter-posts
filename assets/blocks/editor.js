@@ -3,8 +3,12 @@
  */
 ( function ( wp ) {
 	'use strict';
+	const disabledAddonBlocks = window.gridmasterAddonData?.disabledBlocks || [];
+	const wooAddonEnabled = ! disabledAddonBlocks.includes( 'gridmaster-pro/product-price' );
+	const registerBlockType = ( name, settings ) => disabledAddonBlocks.includes( name ) ? undefined : wp.blocks.registerBlockType( name, settings );
 
-	const { registerBlockType, createBlock } = wp.blocks;
+
+	const { createBlock } = wp.blocks;
 	const { createElement: el, Fragment, useState, useEffect, useRef } = wp.element;
 	const { InspectorControls, BlockControls, useBlockProps, InnerBlocks } = wp.blockEditor;
 	const { PanelBody, TextControl, TextareaControl, SelectControl, ToggleControl, RangeControl, ColorPalette, Button, Popover, Spinner, Placeholder, ToolbarGroup, ToolbarButton, Notice } = wp.components;
@@ -745,6 +749,10 @@
 		'gridmaster/post-meta',
 		'gridmaster/comments-count',
 		'gridmaster-pro/product-price',
+		'gridmaster-pro/edd-price',
+		'gridmaster-pro/job-detail',
+		'gridmaster-pro/tutor-detail',
+		'gridmaster-pro/tutor-price',
 		'gridmaster-pro/add-to-cart',
 		'gridmaster-pro/badge',
 		'gridmaster-pro/product-rating',
@@ -771,9 +779,10 @@
 	];
 
 	const getAllowedCardBlocks = () => {
-		return wp.hooks && wp.hooks.applyFilters
+		const allowed = wp.hooks && wp.hooks.applyFilters
 			? wp.hooks.applyFilters( 'gridmaster.allowedCardBlocks', defaultAllowedBlocks )
 			: defaultAllowedBlocks;
+		return allowed.filter( ( name ) => ! disabledAddonBlocks.includes( name ) );
 	};
 
 	// Conditional Visibility inspector controls for all GridMaster card & field blocks.
@@ -1569,6 +1578,7 @@
 						} ),
 						el( ToggleControl, {
 							label: __( 'Swap to 2nd Product Gallery Image on Hover (WooCommerce)', 'ajax-filter-posts' ),
+							disabled: ! wooAddonEnabled,
 							help: __( 'Crossfades to the second product gallery image when hovering over a WooCommerce product card.', 'ajax-filter-posts' ),
 							checked: !! attributes.wooHoverGalleryImage,
 							onChange: function ( val ) { setAttributes( { wooHoverGalleryImage: val } ); },
@@ -2471,8 +2481,8 @@
 								{ label: __( 'Published field', 'ajax-filter-posts' ), value: 'published_field' },
 								{ label: __( 'Static Text', 'ajax-filter-posts' ), value: 'static' },
 								{ label: __( 'Dynamic from Custom Meta', 'ajax-filter-posts' ), value: 'meta' },
-								{ label: __( 'WooCommerce Sale Badge', 'ajax-filter-posts' ), value: 'sale' },
-								{ label: __( 'WooCommerce Discount %', 'ajax-filter-posts' ), value: 'discount' },
+								{ label: __( 'WooCommerce Sale Badge', 'ajax-filter-posts' ), value: 'sale', disabled: ! wooAddonEnabled },
+								{ label: __( 'WooCommerce Discount %', 'ajax-filter-posts' ), value: 'discount', disabled: ! wooAddonEnabled },
 							],
 							onChange: function ( val ) { setAttributes( { badgeType: val } ); },
 						} ),

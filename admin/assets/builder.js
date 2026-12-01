@@ -88,12 +88,27 @@
 	}
 
 	function sourceSupportsBlock( source, block ) {
+		if ( ( initData.disabledAddonBlocks || [] ).includes( block.name ) ) return false;
 		let capability = '';
 		if ( [ 'gridmaster-pro/card-video', 'gridmaster-pro/video-lightbox' ].includes( block.name ) ) capability = 'video-fields';
+		else if ( block.name === 'gridmaster-pro/job-detail' ) capability = 'job-fields';
+		else if ( block.name === 'gridmaster-pro/tutor-detail' ) capability = ( block.attributes?.field || block.attrs?.field ) === 'instructors' ? 'tutor-instructors' : 'tutor-fields';
+		else if ( block.name === 'gridmaster-pro/tutor-price' ) capability = 'tutor-price';
+		else if ( block.name === 'gridmaster-pro/edd-price' ) capability = 'edd-fields';
 		else if ( block.name === 'gridmaster-pro/bookmark-button' ) capability = 'card-actions';
 		else if ( [ 'gridmaster-pro/product-price', 'gridmaster-pro/add-to-cart' ].includes( block.name ) || ( block.name === 'gridmaster/badge' && [ 'sale', 'discount' ].includes( block.attributes?.badgeType || block.attrs?.badgeType ) ) ) capability = 'woo-fields';
 		else if ( [ 'action-bar', 'variation-swatches', 'product-compare', 'request-quote', 'product-meta', 'badge', 'product-rating', 'stock-status', 'sale-countdown', 'quick-view' ].some( ( name ) => block.name === 'gridmaster-pro/' + name ) ) capability = 'woo-pro-fields';
 		return ! capability || ( source.available && source.capabilities.includes( capability ) );
+	}
+
+	function hasSavedJobRules( query ) {
+		const remote = query?.job_remote;
+		const location = query?.job_location;
+		return ( remote !== undefined && remote !== '' && remote !== 'all' ) || ( location !== undefined && ( typeof location !== 'string' || location.trim() !== '' ) );
+	}
+
+	function hasSavedTutorRules( query ) {
+		return query?.tutor_difficulty !== undefined && query.tutor_difficulty !== '' && query.tutor_difficulty !== 'all_levels';
 	}
 
 	function sourceTaxonomies( metadata, types ) {
@@ -134,6 +149,9 @@
 			if ( ( facet.type || '' ).startsWith( 'taxonomy-' ) || [ 'multi-select', 'woo-attribute-swatches' ].includes( facet.type ) ) checkTaxonomy( facet.taxonomy || 'category' );
 		} );
 		if ( query.meta_query?.length && ! target.capabilities.includes( 'advanced-query' ) ) issues.push( __( 'Advanced custom-field query requires its provider.', 'ajax-filter-posts' ) );
+		if ( hasSavedJobRules( query ) && ! target.capabilities.includes( 'job-query' ) ) issues.push( __( 'Native job restrictions require the WP Job Manager source and query provider. Saved rules are retained.', 'ajax-filter-posts' ) );
+		if ( query.tutor_instructor !== undefined && query.tutor_instructor !== '' && ( target.id !== 'tutor-lms/courses' || ! target.capabilities.includes( 'tutor-instructor-query' ) ) ) issues.push( __( 'Native course instructor requires the Tutor LMS source and instructor query provider. Saved rules are retained.', 'ajax-filter-posts' ) );
+		if ( hasSavedTutorRules( query ) && ( target.id !== 'tutor-lms/courses' || ! target.capabilities.includes( 'tutor-query' ) ) ) issues.push( __( 'Native course difficulty requires the Tutor LMS source and query provider. Saved rules are retained.', 'ajax-filter-posts' ) );
 		if ( query.product_matching === 'variation' && ! target.capabilities.includes( 'woo-variation-match' ) ) issues.push( __( 'Available-variation matching requires its native WooCommerce provider.', 'ajax-filter-posts' ) );
 		if ( ! target.capabilities.includes( 'woo-query' ) && ( query.search_by_sku || query.hide_out_of_stock || ( query.product_source && query.product_source !== 'all' ) || [ 'price', 'price-desc', 'popularity', 'rating', 'sku' ].includes( query.orderby ) ) ) {
 			issues.push( __( 'WooCommerce query settings or sorting require the WooCommerce source and query provider.', 'ajax-filter-posts' ) );
@@ -244,6 +262,10 @@
 				title: __( 'WooCommerce & Pro Elements', 'ajax-filter-posts' ),
 				blocks: [
 					{ name: 'gridmaster-pro/product-price', title: __( 'Product Price', 'ajax-filter-posts' ), icon: 'money-alt', desc: __( 'WooCommerce regular and sale price', 'ajax-filter-posts' ), isPro: false, attrs: {} },
+					{ name: 'gridmaster-pro/job-detail', title: __( 'Job Detail', 'ajax-filter-posts' ), icon: 'businessman', desc: __( 'Native company, location, salary or closing date', 'ajax-filter-posts' ), isPro: true, attrs: {} },
+					{ name: 'gridmaster-pro/tutor-price', title: __( 'Course Price', 'ajax-filter-posts' ), icon: 'money-alt', desc: __( 'Public Tutor or supported linked Woo/EDD prices and pricing-options fallback', 'ajax-filter-posts' ), isPro: true, attrs: {} },
+					{ name: 'gridmaster-pro/tutor-detail', title: __( 'Course Detail', 'ajax-filter-posts' ), icon: 'welcome-learn-more', desc: __( 'Public Tutor LMS course difficulty, duration or instructors', 'ajax-filter-posts' ), isPro: true, attrs: {} },
+					{ name: 'gridmaster-pro/edd-price', title: __( 'EDD Price', 'ajax-filter-posts' ), icon: 'money-alt', desc: __( 'Native download price or variable-price range', 'ajax-filter-posts' ), isPro: true, attrs: {} },
 					{ name: 'gridmaster-pro/add-to-cart', title: __( 'Add to Cart', 'ajax-filter-posts' ), icon: 'cart', desc: __( 'AJAX add-to-cart button', 'ajax-filter-posts' ), isPro: false, attrs: {} },
 					{ name: 'gridmaster/badge', title: __( 'Sale Badge', 'ajax-filter-posts' ), icon: 'tag', desc: __( 'Dynamic Sale or -% badge for products.', 'ajax-filter-posts' ), isPro: false, attrs: { badgeType: 'sale', text: 'Sale!' } },
 					{ name: 'gridmaster-pro/action-bar', title: __( 'Product Action Bar', 'ajax-filter-posts' ), icon: 'screenoptions', desc: __( 'Floating Wishlist, Quick View, Compare & Cart icons.', 'ajax-filter-posts' ), isPro: true, attrs: {} },
@@ -529,6 +551,10 @@
 			'core/shortcode': { title: __( 'Shortcode', 'ajax-filter-posts' ), icon: 'shortcode' },
 			'core/html': { title: __( 'HTML', 'ajax-filter-posts' ), icon: 'html' },
 			'gridmaster-pro/product-price': { title: __( 'Product Price', 'ajax-filter-posts' ), icon: 'money-alt' },
+			'gridmaster-pro/job-detail': { title: __( 'Job Detail', 'ajax-filter-posts' ), icon: 'businessman' },
+			'gridmaster-pro/tutor-price': { title: __( 'Course Price', 'ajax-filter-posts' ), icon: 'money-alt' },
+			'gridmaster-pro/tutor-detail': { title: __( 'Course Detail', 'ajax-filter-posts' ), icon: 'welcome-learn-more' },
+			'gridmaster-pro/edd-price': { title: __( 'EDD Price', 'ajax-filter-posts' ), icon: 'money-alt' },
 			'gridmaster-pro/add-to-cart': { title: __( 'Add to Cart', 'ajax-filter-posts' ), icon: 'cart' },
 			'gridmaster-pro/action-bar': { title: __( 'Action Bar', 'ajax-filter-posts' ), icon: 'screenoptions' },
 			'gridmaster-pro/variation-swatches': { title: __( 'Variation Swatches', 'ajax-filter-posts' ), icon: 'art' },
@@ -3056,7 +3082,9 @@
 				onChange: ( id ) => { if ( id !== current.id || ! Object.prototype.hasOwnProperty.call( config, 'source' ) ) setPendingId( id ); },
 				help: __( 'Choose content here; keep card design and layout in their existing tabs. Existing grids keep their current query until you change the source.', 'ajax-filter-posts' ),
 			} ) : el( Notice, { status: 'warning', isDismissible: false }, __( 'Source information is unavailable. Reload the Builder before changing sources.', 'ajax-filter-posts' ) ),
-			! current.available && el( Notice, { status: 'warning', isDismissible: false }, current.message ),
+			! current.available && el( Notice, { status: 'warning', isDismissible: false }, current.message,
+				current.reason === 'addon_disabled' && initData.addonsUrl && el( 'p', null, el( 'a', { href: initData.addonsUrl, target: '_blank', rel: 'noopener noreferrer' }, __( 'Manage addons', 'ajax-filter-posts' ) ) ) ),
+			current.id === 'tutor-lms/courses' && el( Notice, { status: 'info', isDismissible: false }, __( 'Public course overviews only. Course links open Tutor LMS details; lessons, enrollment, progress and payment actions stay in Tutor LMS. Custom catalogue policies require a compatible adapter.', 'ajax-filter-posts' ) ),
 			issues.length > 0 && el( Notice, { status: 'warning', isDismissible: false },
 				el( 'p', null, __( 'Saved controls need attention. Settings are retained; incompatible queries cannot render until corrected.', 'ajax-filter-posts' ) ),
 				el( 'ul', null, issues.map( ( issue ) => el( 'li', { key: issue }, issue ) ) ) ),
@@ -3085,7 +3113,32 @@
 	function ContentTab( props ) {
 		const { config, setConfig, blocks, title, updateConfigSection, metadata, isPro } = props;
 		const source = sourceForConfig( config, metadata );
+		const hasJobRules = hasSavedJobRules( config.query || {} );
+		const hasTutorRules = hasSavedTutorRules( config.query || {} );
+		const hasInstructorRule = config.query?.tutor_instructor !== undefined && config.query.tutor_instructor !== '';
+		const instructorValue = typeof config.query?.tutor_instructor === 'string' || Number.isSafeInteger( config.query?.tutor_instructor ) ? String( config.query.tutor_instructor ) : '';
+		const instructorValid = ! hasInstructorRule || /^[1-9][0-9]{0,18}$/.test( instructorValue );
+		const clearInstructorRule = () => {
+			setConfig( ( previous ) => ( { ...previous, query: { ...previous.query, tutor_instructor: '' } } ) );
+			( contentRef.current?.querySelector( '.gm-fixed-course-instructor input:not([disabled])' ) || contentRef.current?.querySelector( 'select:not([disabled])' ) )?.focus();
+		};
+		const tutorDifficulty = config.query?.tutor_difficulty === undefined || config.query.tutor_difficulty === '' ? 'all_levels' : ( [ 'all_levels', 'beginner', 'intermediate', 'expert' ].includes( config.query.tutor_difficulty ) ? config.query.tutor_difficulty : '__unavailable' );
+		const contentRef = useRef( null );
+		const clearJobRules = () => {
+			setConfig( ( previous ) => ( { ...previous, query: { ...previous.query, job_remote: 'all', job_location: '' } } ) );
+			contentRef.current?.querySelector( 'select:not([disabled])' )?.focus();
+		};
+		const clearTutorRules = () => {
+			setConfig( ( previous ) => ( { ...previous, query: { ...previous.query, tutor_difficulty: 'all_levels' } } ) );
+			contentRef.current?.querySelector( 'select:not([disabled])' )?.focus();
+		};
+		const jobRemote = config.query?.job_remote === undefined || config.query.job_remote === '' ? 'all' : ( [ 'all', 'remote', 'onsite' ].includes( config.query.job_remote ) ? config.query.job_remote : '__unavailable' );
 		const postTypes = ( metadata.post_types || [] ).filter( ( type ) => ! source.post_types.length || source.post_types.includes( type.name ) );
+		const savedPostTypes = Array.isArray( config.query?.post_type ) ? config.query.post_type : String( config.query?.post_type || 'post' ).split( ',' ).map( ( type ) => type.trim() );
+		const primaryPostType = savedPostTypes[ 0 ] || 'post';
+		const missingPostTypes = savedPostTypes.filter( ( type ) => ! postTypes.some( ( option ) => option.name === type ) );
+		const primaryUnavailable = ! postTypes.some( ( type ) => type.name === primaryPostType );
+		const missingPostTypesMessage = sprintf( __( 'Saved post types are unavailable: %s. Your selections are retained until you change them.', 'ajax-filter-posts' ), missingPostTypes.join( ', ' ) );
 		const clauses = Array.isArray( config.query?.tax_query ) ? config.query.tax_query : [];
 		const metaClauses = Array.isArray( config.query?.meta_query ) ? config.query.meta_query : [];
 		const clause = clauses[ 0 ] || {};
@@ -3128,18 +3181,26 @@
 
 		return el(
 			'div',
-			{ className: 'gm-tab-panel-container' },
+			{ className: 'gm-tab-panel-container', ref: contentRef },
 						el(
 				'div',
 				{ className: 'gm-settings-card' },
 				el( 'h3', { className: 'gm-card-heading' }, el( 'span', { className: 'dashicons dashicons-database' } ), ' ' + __( 'Source', 'ajax-filter-posts' ) ),
 				el( SourcePicker, { config, setConfig, metadata, blocks, title } ),
+				missingPostTypes.length > 0 && el( Notice, { status: 'warning', isDismissible: false, spokenMessage: missingPostTypesMessage },
+					missingPostTypesMessage,
+					missingPostTypes.some( ( type ) => type !== primaryPostType ) && el( Button, { variant: 'secondary', onClick: () => {
+						const next = savedPostTypes.filter( ( type, index ) => index === 0 || ! missingPostTypes.includes( type ) );
+						updateConfigSection( 'query', 'post_type', next.length === 1 ? next[ 0 ] : next );
+						window.requestAnimationFrame( () => contentRef.current?.querySelector( '.gm-primary-post-type select' )?.focus() );
+					} }, __( 'Remove unavailable additional types', 'ajax-filter-posts' ) ) ),
 				el( SelectControl, {
+					className: 'gm-primary-post-type',
 					label: __( 'Primary Post Type', 'ajax-filter-posts' ),
-					value: Array.isArray( config.query?.post_type ) ? ( config.query.post_type[ 0 ] || 'post' ) : ( config.query?.post_type || 'post' ),
-					options: postTypes.map( ( pt ) => ( { label: pt.label, value: pt.name } ) ),
+					value: primaryPostType,
+					options: [ ...( primaryUnavailable ? [ { label: sprintf( __( 'Saved post type unavailable: %s', 'ajax-filter-posts' ), primaryPostType ), value: primaryPostType, disabled: true } ] : [] ), ...postTypes.map( ( pt ) => ( { label: pt.label, value: pt.name } ) ) ],
 					onChange: ( val ) => {
-						const currentArr = Array.isArray( config.query?.post_type ) ? config.query.post_type : [];
+						const currentArr = savedPostTypes;
 						if ( currentArr.length > 1 ) {
 							const merged = Array.from( new Set( [ val, ...currentArr.slice( 1 ) ] ) );
 							updateConfigSection( 'query', 'post_type', merged.length === 1 ? merged[ 0 ] : merged );
@@ -3158,9 +3219,7 @@
 							'div',
 							{ style: { display: 'flex', flexWrap: 'wrap', gap: '12px' } },
 							postTypes.map( ( pt ) => {
-								const activeList = Array.isArray( config.query?.post_type )
-									? config.query.post_type
-									: [ config.query?.post_type || 'post' ];
+								const activeList = savedPostTypes;
 								const primaryType = activeList[ 0 ] || 'post';
 								const isChecked = activeList.includes( pt.name );
 								return el( wp.components.CheckboxControl, {
@@ -3293,6 +3352,36 @@
 					help: __( 'Restrict initial query results to posts created by a specific author.', 'ajax-filter-posts' ),
 				} )
 			),
+			( source.id === 'tutor-lms/courses' || hasTutorRules || hasInstructorRule ) && el( 'div', { className: 'gm-settings-card' },
+				el( 'h3', { className: 'gm-card-heading' }, __( 'Course catalogue restriction (Pro)', 'ajax-filter-posts' ) ),
+				el( 'p', { className: 'description' }, __( 'This fixed rule narrows the whole grid; it does not add a visitor filter.', 'ajax-filter-posts' ) ),
+				! source.capabilities.includes( 'tutor-query' ) && el( Notice, { status: 'info', isDismissible: false }, ! isPro ? __( 'GridMaster Pro adds fixed course difficulty. Saved rules are retained.', 'ajax-filter-posts' ) : __( 'Choose an available Tutor LMS source to edit this rule, or clear the retained rule below.', 'ajax-filter-posts' ) ),
+				el( SelectControl, { label: __( 'Course difficulty', 'ajax-filter-posts' ), value: tutorDifficulty, disabled: ! source.available || ! source.capabilities.includes( 'tutor-query' ),
+					options: [ ...( tutorDifficulty === '__unavailable' ? [ { label: __( 'Saved course difficulty is unavailable', 'ajax-filter-posts' ), value: '__unavailable', disabled: true } ] : [] ), { label: __( 'Any difficulty', 'ajax-filter-posts' ), value: 'all_levels' }, { label: __( 'Beginner', 'ajax-filter-posts' ), value: 'beginner' }, { label: __( 'Intermediate', 'ajax-filter-posts' ), value: 'intermediate' }, { label: __( 'Expert', 'ajax-filter-posts' ), value: 'expert' } ],
+					onChange: ( value ) => updateConfigSection( 'query', 'tutor_difficulty', value ),
+					help: __( 'Matches the stored native level exactly. A specific difficulty excludes courses marked All Levels, matching Tutor LMS filtering.', 'ajax-filter-posts' ) } ),
+				hasTutorRules && el( Button, { isSecondary: true, onClick: clearTutorRules }, __( 'Clear fixed course difficulty', 'ajax-filter-posts' ) ),
+				! instructorValid && el( Notice, { status: 'warning', isDismissible: false }, __( 'The saved instructor restriction is unavailable. Its value is retained until you change or clear it.', 'ajax-filter-posts' ) ),
+				el( TextControl, { className: 'gm-fixed-course-instructor', label: __( 'Course instructor ID', 'ajax-filter-posts' ), value: instructorValue, inputMode: 'numeric', maxLength: 19,
+					disabled: ! source.available || ! source.capabilities.includes( 'tutor-instructor-query' ),
+					onChange: ( value ) => updateConfigSection( 'query', 'tutor_instructor', value ),
+					help: __( 'Optional fixed restriction. Enter a user ID from Users; matches the course author or an approved additional instructor. Leave empty for any instructor. This is separate from Author and visitor filters.', 'ajax-filter-posts' ) } ),
+				! source.capabilities.includes( 'tutor-instructor-query' ) && el( 'p', { className: 'description' }, __( 'Restore the enabled Tutor LMS instructor provider to edit this rule. Saved restrictions remain in place.', 'ajax-filter-posts' ) ),
+				hasInstructorRule && el( Button, { isSecondary: true, onClick: clearInstructorRule }, __( 'Clear fixed course instructor', 'ajax-filter-posts' ) ) ),
+			( source.id === 'wp-job-manager/open-jobs' || hasJobRules ) && el( 'div', { className: 'gm-settings-card' },
+				el( 'h3', { className: 'gm-card-heading' }, __( 'Job catalogue restrictions (Pro)', 'ajax-filter-posts' ) ),
+				el( 'p', { className: 'description' }, __( 'These fixed rules narrow the whole grid. Visitors use the filters you add in the Filters tab.', 'ajax-filter-posts' ) ),
+				! source.capabilities.includes( 'job-query' ) && el( Notice, { status: 'info', isDismissible: false }, ! isPro ? __( 'GridMaster Pro adds fixed remote and location rules. Saved rules are retained.', 'ajax-filter-posts' ) : __( 'Choose an available WP Job Manager source to edit these rules, or clear the retained rules below.', 'ajax-filter-posts' ) ),
+				el( SelectControl, { label: __( 'Work location', 'ajax-filter-posts' ), value: jobRemote, disabled: ! source.available || ! source.capabilities.includes( 'job-query' ),
+					options: [ ...( jobRemote === '__unavailable' ? [ { label: __( 'Saved work-location rule is unavailable', 'ajax-filter-posts' ), value: '__unavailable', disabled: true } ] : [] ), { label: __( 'All open jobs', 'ajax-filter-posts' ), value: 'all' }, { label: __( 'Remote jobs', 'ajax-filter-posts' ), value: 'remote' }, { label: __( 'On-site jobs', 'ajax-filter-posts' ), value: 'onsite' } ],
+					onChange: ( value ) => updateConfigSection( 'query', 'job_remote', value ),
+					help: __( 'Listings without a remote flag count as on-site.', 'ajax-filter-posts' ),
+				} ),
+				el( TextControl, { label: __( 'Job location contains', 'ajax-filter-posts' ), value: typeof config.query?.job_location === 'string' ? config.query.job_location : '', maxLength: 200, disabled: ! source.available || ! source.capabilities.includes( 'job-query' ),
+					onChange: ( value ) => updateConfigSection( 'query', 'job_location', value ),
+					help: __( 'Enter one phrase to match text in the listing location, address or state.', 'ajax-filter-posts' ),
+				} ),
+				hasJobRules && el( Button, { isSecondary: true, onClick: clearJobRules }, __( 'Clear fixed job restrictions', 'ajax-filter-posts' ) ) ),
 			el(
 				'div',
 				{ className: 'gm-settings-card' },
@@ -3489,6 +3578,10 @@
 					'date-range': __( 'Filter by Date', 'ajax-filter-posts' ),
 					'meta-filter': __( 'Filter by Custom Field', 'ajax-filter-posts' ),
 					'meta-range': __( 'Filter by Numeric Range', 'ajax-filter-posts' ),
+					'job-remote': __( 'Work location', 'ajax-filter-posts' ),
+					'tutor-difficulty': __( 'Course difficulty', 'ajax-filter-posts' ),
+					'tutor-instructor': __( 'Course instructor', 'ajax-filter-posts' ),
+					'job-location': __( 'Job location', 'ajax-filter-posts' ),
 					'woo-price-range': __( 'Price Range', 'ajax-filter-posts' ),
 					'woo-attribute-swatches': __( 'Filter by Attribute', 'ajax-filter-posts' ),
 					'woo-rating-filter': __( 'Customer Rating', 'ajax-filter-posts' ),
@@ -3584,6 +3677,10 @@
 			{ id: 'date-range', label: __( 'Date Range (Pro)', 'ajax-filter-posts' ), icon: 'calendar', isPro: true },
 			{ id: 'meta-filter', label: __( 'Custom Field / Meta Filter (Pro)', 'ajax-filter-posts' ), icon: 'admin-generic', isPro: true },
 			{ id: 'meta-range', label: __( 'Numeric Meta Range Slider (Pro)', 'ajax-filter-posts' ), icon: 'leftright', isPro: true },
+			{ id: 'job-remote', label: __( 'Job Remote / On-site (Pro)', 'ajax-filter-posts' ), icon: 'admin-site', isPro: true },
+			{ id: 'tutor-instructor', label: __( 'Course Instructor (Pro)', 'ajax-filter-posts' ), icon: 'businessperson', isPro: true },
+			{ id: 'tutor-difficulty', label: __( 'Course Difficulty (Pro)', 'ajax-filter-posts' ), icon: 'welcome-learn-more', isPro: true },
+			{ id: 'job-location', label: __( 'Job Location Search (Pro)', 'ajax-filter-posts' ), icon: 'location', isPro: true },
 			{ id: 'woo-price-range', label: __( 'WooCommerce Price Range Slider (Pro)', 'ajax-filter-posts' ), icon: 'money-alt', isPro: true },
 			{ id: 'woo-attribute-swatches', label: __( 'WooCommerce Attribute Swatches (Pro)', 'ajax-filter-posts' ), icon: 'art', isPro: true },
 			{ id: 'woo-rating-filter', label: __( 'WooCommerce Star Rating Filter (Pro)', 'ajax-filter-posts' ), icon: 'star-filled', isPro: true },
@@ -3702,6 +3799,9 @@
 									'div',
 									{ className: 'gm-facet-detail-body' },
 									! sourceSupportsFacet( source, facet.type || 'taxonomy-tabs' ) && el( Notice, { status: 'warning', isDismissible: false }, __( 'This saved filter is unavailable for the current source or provider. Restore its provider or remove it explicitly; its settings are retained.', 'ajax-filter-posts' ) ),
+									[ 'job-remote', 'job-location' ].includes( facet.type ) && el( 'p', { className: 'description' }, facet.type === 'job-remote' ? __( 'Visitors choose remote or on-site jobs within your fixed catalogue rules.', 'ajax-filter-posts' ) : __( 'Visitors search one city, region or location phrase within your fixed catalogue rules. No location list or map is generated.', 'ajax-filter-posts' ) ),
+									facet.type === 'tutor-instructor' && el( 'p', { className: 'description' }, __( 'Visitors choose from instructors of matching public courses, including approved additional instructors. Counts keep fixed and sibling restrictions and exclude this selection. More than 100 choices reports unavailable; narrow the catalogue.', 'ajax-filter-posts' ) ),
+									facet.type === 'tutor-difficulty' && el( 'p', { className: 'description' }, __( 'Visitors choose a native course difficulty within your fixed catalogue rules. Specific levels exclude courses marked All Levels, matching Tutor LMS.', 'ajax-filter-posts' ) ),
 									( facet.type.startsWith( 'taxonomy' ) || facet.type === 'multi-select' || facet.type === 'woo-attribute-swatches' ) &&
 										el(
 											Fragment,
@@ -5482,7 +5582,7 @@
 	 * Starter Grid Blueprints Modal (full Query + Facets + Layout + Card presets).
 	 */
 	function StarterBlueprintsModal( props ) {
-		const { onClose, onApply, isPro } = props;
+		const { onClose, onApply, isPro, source, metadata } = props;
 
 		const blueprints = [
 			{
@@ -5591,6 +5691,90 @@
 					createBlock( 'gridmaster-pro/add-to-cart', {} ),
 				],
 			},
+			{
+				id: 'public-open-jobs',
+				title: __( 'Open Jobs Directory', 'ajax-filter-posts' ),
+				desc: __( 'Public job cards with company, location and salary, plus work-location and keyword filters. Opens job details without publishing application contacts.', 'ajax-filter-posts' ),
+				icon: 'businessperson', requiresPro: true,
+				requiresCapabilities: [ 'job-fields', 'job-query', 'job-remote', 'job-location' ],
+				tags: [ __( 'Open jobs', 'ajax-filter-posts' ), __( 'Remote + location', 'ajax-filter-posts' ) ],
+				cardAttrs: { layoutMode: 'vertical', padding: '20px', borderRadius: '10px', borderWidth: '1px', borderColor: '#e2e8f0', backgroundColor: '#ffffff' },
+				config: {
+					source: { id: 'wp-job-manager/open-jobs', schema_version: 1 },
+					query: { post_type: 'job_listing', posts_per_page: 9, orderby: 'date', order: 'DESC' },
+					facets: [
+						{ type: 'search', placeholder: __( 'Search jobs…', 'ajax-filter-posts' ) },
+						{ type: 'taxonomy-dropdown', taxonomy: 'job_listing_type', heading: __( 'Job type', 'ajax-filter-posts' ) },
+						{ type: 'job-remote', heading: __( 'Work location', 'ajax-filter-posts' ) },
+						{ type: 'job-location', heading: __( 'Job location', 'ajax-filter-posts' ) },
+						{ type: 'reset' }, { type: 'active-filters' },
+					],
+					layout: { type: 'grid', filter_position: 'top', columns: { xs: 1, sm: 2, md: 3, lg: 3, xl: 3 }, col_gap: 24, row_gap: 24 },
+					pagination: { type: 'numbered' },
+				},
+				getBlocks: () => [
+					createBlock( 'gridmaster/title', { tagName: 'h3', isLink: true } ),
+					createBlock( 'gridmaster-pro/job-detail', { field: 'company' } ),
+					createBlock( 'gridmaster-pro/job-detail', { field: 'location' } ),
+					createBlock( 'gridmaster-pro/job-detail', { field: 'salary' } ),
+					createBlock( 'gridmaster-pro/job-detail', { field: 'closing-date' } ),
+					createBlock( 'gridmaster/read-more', { text: __( 'View job details', 'ajax-filter-posts' ) } ),
+				],
+			},
+			{
+				id: 'digital-downloads',
+				title: __( 'Digital Downloads Catalogue', 'ajax-filter-posts' ),
+				desc: __( 'Public download cards with native prices, category and keyword filters, and a link to product details and options.', 'ajax-filter-posts' ),
+				icon: 'download', requiresPro: true, requiresCapabilities: [ 'edd-fields' ],
+				tags: [ __( 'Native prices', 'ajax-filter-posts' ), __( 'Categories + search', 'ajax-filter-posts' ) ],
+				cardAttrs: { layoutMode: 'vertical', padding: '20px', borderRadius: '10px', borderWidth: '1px', borderColor: '#e2e8f0', backgroundColor: '#ffffff' },
+				config: {
+					source: { id: 'edd/downloads', schema_version: 1 },
+					query: { post_type: 'download', posts_per_page: 9, orderby: 'date', order: 'DESC' },
+					facets: [
+						{ type: 'search', placeholder: __( 'Search downloads…', 'ajax-filter-posts' ) },
+						{ type: 'taxonomy-dropdown', taxonomy: 'download_category', heading: __( 'Download category', 'ajax-filter-posts' ) },
+						{ type: 'reset' },
+					],
+					layout: { type: 'grid', filter_position: 'top', columns: { xs: 1, sm: 2, md: 3, lg: 3, xl: 3 }, col_gap: 24, row_gap: 24 },
+					pagination: { type: 'numbered' },
+				},
+				getBlocks: () => [
+					createBlock( 'gridmaster/featured-image', { size: 'medium_large', aspectRatio: '16/9', borderRadius: '8px' } ),
+					createBlock( 'gridmaster/title', { tagName: 'h3', isLink: true } ),
+					createBlock( 'gridmaster-pro/edd-price', { variableFormat: 'range' } ),
+					createBlock( 'gridmaster/read-more', { text: __( 'View details and options', 'ajax-filter-posts' ) } ),
+				],
+			},
+			{
+				id: 'public-tutor-courses',
+				title: __( 'Public Course Catalogue', 'ajax-filter-posts' ),
+				desc: __( 'Tutor LMS course overviews with difficulty, duration, category and search controls. Opens native course details without enrollment or student progress data.', 'ajax-filter-posts' ),
+				icon: 'welcome-learn-more', requiresPro: true, requiresCapabilities: [ 'tutor-fields', 'tutor-query', 'tutor-difficulty' ],
+				tags: [ __( 'Public courses', 'ajax-filter-posts' ), __( 'Difficulty + duration', 'ajax-filter-posts' ) ],
+				cardAttrs: { layoutMode: 'vertical', padding: '20px', borderRadius: '10px', borderWidth: '1px', borderColor: '#e2e8f0', backgroundColor: '#ffffff' },
+				config: {
+					source: { id: 'tutor-lms/courses', schema_version: 1 },
+					// Keep the reviewed source's configured native type and fixed restrictions.
+					query: { posts_per_page: 9, orderby: 'date', order: 'DESC' },
+					facets: [
+						{ type: 'search', placeholder: __( 'Search courses…', 'ajax-filter-posts' ) },
+						{ type: 'taxonomy-dropdown', taxonomy: 'course-category', heading: __( 'Course category', 'ajax-filter-posts' ) },
+						{ type: 'tutor-difficulty', heading: __( 'Course difficulty', 'ajax-filter-posts' ) },
+						{ type: 'active-filters' }, { type: 'reset' },
+					],
+					layout: { type: 'grid', filter_position: 'top', columns: { xs: 1, sm: 2, md: 3, lg: 3, xl: 3 }, col_gap: 24, row_gap: 24 },
+					pagination: { type: 'numbered' },
+				},
+				getBlocks: () => [
+					createBlock( 'gridmaster/featured-image', { size: 'medium_large', aspectRatio: '16/9', borderRadius: '8px' } ),
+					createBlock( 'gridmaster/title', { tagName: 'h3', isLink: true } ),
+					createBlock( 'gridmaster-pro/tutor-detail', { field: 'difficulty' } ),
+					createBlock( 'gridmaster-pro/tutor-detail', { field: 'duration' } ),
+					createBlock( 'gridmaster/excerpt', {} ),
+					createBlock( 'gridmaster/read-more', { text: __( 'View course details', 'ajax-filter-posts' ) } ),
+				],
+			},
 		];
 
 		return el(
@@ -5610,11 +5794,15 @@
 				{ className: 'gm-blueprints-grid' },
 				blueprints.map( ( bp ) => {
 					const locked = bp.requiresPro && ! isPro;
+					const nativeSource = bp.config.source ? sourceForConfig( bp.config, metadata || {} ) : null;
+					const needsSource = nativeSource && ( ! source?.available || source.id !== nativeSource.id || source.schema_version !== nativeSource.schema_version );
+					const missingProvider = nativeSource && ( ! nativeSource.available || ! ( bp.requiresCapabilities || [] ).every( ( capability ) => nativeSource.capabilities.includes( capability ) ) );
+					const disabled = locked || needsSource || missingProvider;
 					return el(
 						'div',
 						{
 							key: bp.id,
-							className: 'gm-blueprint-card' + ( locked ? ' is-locked' : '' ),
+							className: 'gm-blueprint-card' + ( disabled ? ' is-locked' : '' ),
 						},
 						el(
 							'div',
@@ -5640,15 +5828,16 @@
 						el(
 							'div',
 							{ className: 'gm-blueprint-actions' },
+							! locked && nativeSource && ( needsSource || missingProvider ) && el( 'p', { className: 'description' }, missingProvider ? __( 'Restore the required plugin and GridMaster provider to use this blueprint.', 'ajax-filter-posts' ) : sprintf( __( 'Choose %s in Content first. Existing fixed query rules will be kept.', 'ajax-filter-posts' ), nativeSource.label ) ),
 							el(
 								Button,
 								{
-									isPrimary: ! locked,
-									isSecondary: locked,
-									disabled: locked,
+									isPrimary: ! disabled,
+									isSecondary: !! disabled,
+									disabled: !! disabled,
 									onClick: () => onApply( bp ),
 								},
-								locked ? __( 'Requires Pro', 'ajax-filter-posts' ) : __( 'Use Blueprint', 'ajax-filter-posts' )
+								locked ? __( 'Requires Pro', 'ajax-filter-posts' ) : missingProvider ? __( 'Source unavailable', 'ajax-filter-posts' ) : needsSource ? __( 'Select source first', 'ajax-filter-posts' ) : __( 'Use Blueprint', 'ajax-filter-posts' )
 							)
 						)
 					);
@@ -5861,9 +6050,11 @@
 		};
 
 		const applyStarterBlueprint = ( blueprint ) => {
-			if ( Object.prototype.hasOwnProperty.call( config, 'source' ) ) {
-				const blueprintSource = sourceForConfig( { query: blueprint.config.query || {} }, initData.metadata || {} );
-				if ( blueprintSource.id !== config.source?.id ) {
+			const blueprintSource = sourceForConfig( blueprint.config, initData.metadata || {} );
+			if ( blueprint.config.source && ( ! initData.isPro || ! blueprintSource.available || ! ( blueprint.requiresCapabilities || [] ).every( ( capability ) => blueprintSource.capabilities.includes( capability ) ) ) ) { return; }
+			if ( Object.prototype.hasOwnProperty.call( config, 'source' ) || blueprint.config.source ) {
+				const currentSource = sourceForConfig( config, initData.metadata || {} );
+				if ( blueprintSource.id !== currentSource.id || ( blueprint.config.source && ( ! currentSource.available || blueprintSource.schema_version !== currentSource.schema_version ) ) ) {
 					showToast( __( 'This blueprint uses a different content source. Change the source in Content, then apply the blueprint.', 'ajax-filter-posts' ), 'error', 'warning' );
 					return;
 				}
@@ -6282,6 +6473,8 @@
 						onClose: () => setIsBlueprintsOpen( false ),
 						onApply: applyStarterBlueprint,
 						isPro: initData.isPro,
+						source: sourceForConfig( config, metadata ),
+						metadata: metadata,
 					} ),
 
 				// Fixed Toast Notification Container (Bottom-Right, Zero Layout Shift)

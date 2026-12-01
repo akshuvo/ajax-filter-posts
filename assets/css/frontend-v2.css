@@ -730,14 +730,15 @@
 
 .gm-v2-grid .gm-search-icon {
 	position: absolute;
-	left: 10px;
+	inset-inline-start: 10px;
 	color: #9ca3af;
 	font-size: 18px;
 	pointer-events: none;
 }
 
 .gm-v2-grid .gm-filter-search {
-	padding: 8px 12px 8px 34px;
+	padding: 8px 12px;
+	padding-inline-start: 34px;
 	border: 1px solid #d1d5db;
 	border-radius: 6px;
 	font-size: 14px;

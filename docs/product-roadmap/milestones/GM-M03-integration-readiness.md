@@ -89,3 +89,7 @@ All acceptance criteria have recorded passing evidence; security/performance/acc
 ## Execution evidence — 2026-11-29
 
 T01–T03 are locally implemented. The [PRD](../../prd/0006-content-source-manifests.md), [ADR](../../adr/0008-small-content-source-manifests.md) and [execution log](../15-implementation-log.md) own current behavior and limits. Registry/projection/dependency/source-policy and portability tests pass in Free, paired and reverse plugin order. The live unsaved Builder fixture verifies review, original draft download, keyboard focus, 375px and Woo source/filter selection with zero grid writes. General editor save/insert, exact third-party/support-version certification, real Free-only toggles and screen-reader QA remain open. No universal provider engine or new integration adapter was introduced.
+
+## Optional integration startup continuation
+
+The owner's 2026-11-30 instruction adds the independently actionable [GM-M03.1 Addons slice](GM-M03.1-optional-addons.md). Native/builder integrations must honor explicit manager switches as well as dependency/capability readiness. This is implemented locally and applies to all future integrations. Existing source/query/storage schemas remain unchanged; broad host certification stays open.

@@ -75,3 +75,15 @@ Explicit exclusions to keep the work focused.
 - [0010 — Read-only Site Health diagnostics](0010-read-only-site-health-diagnostics.md): GM-M15 diagnostics locally implemented; current examples/portable review also verified, wider SDK/agency QA open.
 
 - [0011 — Portable-definition compatibility review](0011-portable-definition-review.md): GM-M15 read-only review and existing import modal locally verified; separate-site certification open.
+
+- [0012 — Public catalogue language context](0012-public-catalogue-language-context.md): GM-M07 persistence/mapping/labels/locale messages locally verified with real WordPress and vendor API doubles; real vendor and TranslatePress/currency QA open.
+
+- [0013 — EDD source and native price card](0013-edd-source-and-price-card.md): first GM-M08 slice locally verified with API doubles/actual editor; catalogue price queries and real vendor certification open.
+
+- [0014 — Public open-job source](0014-public-open-job-source.md): source/public policy/native detail-card slice locally verified; complete WPJM milestone and actual vendor certification remain open.
+
+- [0015 — Tutor learning-content privacy boundary](0015-tutor-learning-content-boundary.md): native 4.1.3 protected types, public query/card/HTTP boundaries and retained unavailable Builder selections; full course adapter remains open.
+
+- [0016 — Tutor public course overview source](0016-tutor-public-course-source.md): native 4.1.3 source/visibility slice locally verified; broader course capabilities remain open.
+
+- [0017 — Optional integration addons](0017-optional-integration-addons.md): manager switches, dormant modules, retained configurations and future integration requirements.

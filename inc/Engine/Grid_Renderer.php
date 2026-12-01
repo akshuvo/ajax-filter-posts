@@ -316,11 +316,12 @@ class Grid_Renderer {
 		}
 
 		// Execute a read-adapted query; context signatures above bind the saved definition.
+		if ( class_exists( '\GridMaster\Integrations\Language_Config' ) ) { $config = \GridMaster\Integrations\Language_Config::config( $config, $runtime_params['language'] ?? null ); }
+		if ( is_wp_error( $config ) ) { unset( $rendering_grids[ $grid_id ] ); return self::render_state_error( $config ); }
 		$config = class_exists( '\GridMaster\Fields\Published_Fields' ) ? \GridMaster\Fields\Published_Fields::map_query_config( $config ) : $config;
 		if ( is_wp_error( $config ) ) { unset( $rendering_grids[ $grid_id ] ); return self::render_state_error( $config ); }
 		if ( function_exists( 'wc_get_product' ) && has_block( 'gridmaster-pro/add-to-cart', $block_content ) ) { wp_enqueue_script( 'wc-add-to-cart' ); }
-		$query_config           = $config['query'];
-		$query_config['facets'] = isset( $config['facets'] ) ? $config['facets'] : array();
+		$query_config = \GridMaster\Sources\Source_Registry::query_config( $config );
 		$query                 = Query_Builder::execute( $query_config, $runtime_params );
 
 		$extra_attrs = array(
@@ -381,13 +382,14 @@ class Grid_Renderer {
 		if ( is_wp_error( $valid ) ) {
 			return self::render_state_error( $valid );
 		}
+		if ( class_exists( '\GridMaster\Integrations\Language_Config' ) ) { $config = \GridMaster\Integrations\Language_Config::config( $config, $runtime_params['language'] ?? null ); }
+		if ( is_wp_error( $config ) ) { return self::render_state_error( $config ); }
 		$config = class_exists( '\GridMaster\Fields\Published_Fields' ) ? \GridMaster\Fields\Published_Fields::map_query_config( $config ) : $config;
 		// Cap preview query to 6 posts for responsive performance.
 		if ( is_wp_error( $config ) ) { return self::render_state_error( $config ); }
-		$preview_query_config = isset( $config['query'] ) ? $config['query'] : array();
+		$preview_query_config = \GridMaster\Sources\Source_Registry::query_config( $config );
 		$posts_per_page = isset( $preview_query_config['posts_per_page'] ) ? absint( $preview_query_config['posts_per_page'] ) : 6;
 		$preview_query_config['posts_per_page'] = min( 6, max( 1, $posts_per_page ) );
-		$preview_query_config['facets'] = isset( $config['facets'] ) ? $config['facets'] : array();
 
 		$query = Query_Builder::execute( $preview_query_config, $runtime_params );
 
@@ -437,6 +439,7 @@ class Grid_Renderer {
 	 * @return string HTML output.
 	 */
 	private static function render_configured_grid( $query, $config, $block_content, $grid_id, $runtime_params, $is_preview = false, $grid_title = '', $extra_attrs = array() ) {
+		if ( class_exists( '\GridMaster\Integrations\Language_Labels' ) ) { $config = \GridMaster\Integrations\Language_Labels::config( $config, $grid_id, $runtime_params['language'] ?? null ); }
 		$layout   = isset( $config['layout'] ) ? $config['layout'] : array();
 		$css_vars = self::compile_css_vars( $layout );
 
@@ -471,7 +474,11 @@ class Grid_Renderer {
 			),
 			$extra_attrs
 		);
-		if ( ! empty( $runtime_params['language'] ) ) { $wrapper_attrs['data-language'] = wp_json_encode( $runtime_params['language'] ); }
+		if ( ! empty( $runtime_params['language'] ) ) {
+			$wrapper_attrs['data-language'] = wp_json_encode( \GridMaster\Integrations\Language_Context::sign( $runtime_params['language'] ) );
+			$wrapper_attrs = array_merge( $wrapper_attrs, \GridMaster\Integrations\Language_Context::html_attributes( $runtime_params['language'] ) );
+		}
+		if ( ! empty( $runtime_params['language'] ) && class_exists( '\GridMaster\Integrations\Language_Labels' ) ) { $wrapper_attrs['data-runtime-messages'] = wp_json_encode( \GridMaster\Integrations\Language_Labels::messages() ); }
 
 		if ( $is_slider ) {
 			$wrapper_classes[]                    = 'gm-layout-slider';

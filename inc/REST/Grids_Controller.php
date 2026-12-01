@@ -732,12 +732,14 @@ class Grids_Controller extends \WP_REST_Controller {
 	 */
 	private function extract_runtime_params( $request ) {
 		require_once dirname( __DIR__ ) . '/Engine/Runtime_Policy.php';
+		require_once dirname( __DIR__ ) . '/Integrations/Language_Context.php';
 		$valid = Runtime_Policy::validate_request( $request );
 		if ( is_wp_error( $valid ) ) {
 			return $valid;
 		}
 		$raw_facets = $request->get_param( 'facets' );
-		$language = \GridMaster\Integrations\Language_Context::resolve( $request->get_param( 'language' ) );
+		$raw_language = $request->get_param( 'language' );
+		$language = $raw_language ? \GridMaster\Integrations\Language_Context::verify( $raw_language ) : \GridMaster\Integrations\Language_Context::resolve();
 		if ( is_wp_error( $language ) ) { return $language; }
 		$facets     = array();
 		if ( is_array( $raw_facets ) ) {
@@ -846,16 +848,20 @@ class Grids_Controller extends \WP_REST_Controller {
 	 * Public endpoint for frontend AJAX filtering & pagination.
 	 */
 	public function render_grid_ajax( $request ) {
+		$runtime_params = $this->extract_runtime_params( $request );
+		if ( is_wp_error( $runtime_params ) ) { return $runtime_params; }
+		return \GridMaster\Integrations\Language_Context::run( $runtime_params['language'], function () use ( $request, $runtime_params ) {
+			return $this->render_grid_ajax_in_language( $request, $runtime_params );
+		} );
+	}
+
+	private function render_grid_ajax_in_language( $request, $runtime_params ) {
 		$grid_id = absint( $request['id'] );
 
 		if ( ! class_exists( 'GridMaster\Engine\Grid_Renderer' ) ) {
 			require_once GRIDMASTER_PATH . '/inc/Engine/Grid_Renderer.php';
 		}
 
-		$runtime_params = $this->extract_runtime_params( $request );
-		if ( is_wp_error( $runtime_params ) ) {
-			return $runtime_params;
-		}
 		$grid = Grid_Repository::get( $grid_id );
 		if ( ! $grid ) {
 			return new \WP_Error( 'gridmaster_not_found', __( 'Grid not found.', 'ajax-filter-posts' ), array( 'status' => 404 ) );
@@ -986,7 +992,7 @@ class Grids_Controller extends \WP_REST_Controller {
 		$post_types = get_post_types( array( 'public' => true ), 'objects' );
 		$formatted_pts = array();
 		foreach ( $post_types as $pt ) {
-			if ( 'attachment' === $pt->name ) {
+			if ( 'attachment' === $pt->name || ! \GridMaster\Engine\Runtime_Policy::is_public_type( $pt->name ) ) {
 				continue;
 			}
 			$formatted_pts[] = array(

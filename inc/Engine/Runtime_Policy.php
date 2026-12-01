@@ -11,6 +11,9 @@ class Runtime_Policy {
 		$message = __( 'This grid cannot load the requested filters. Refresh the page or clear the filters.', 'ajax-filter-posts' );
 		if ( 503 === $status ) {
 			$message = __( 'This grid is temporarily unavailable.', 'ajax-filter-posts' );
+		}
+		if ( 'gridmaster_job_policy_unavailable' === $code ) {
+			$message = __( 'This job grid needs an unrestricted public job catalogue.', 'ajax-filter-posts' );
 		} elseif ( 'gridmaster_invalid_context' === $code ) {
 			$message = __( 'The page context has expired or changed. Refresh the page and try again.', 'ajax-filter-posts' );
 		}
@@ -88,14 +91,38 @@ class Runtime_Policy {
 		return is_scalar( $value ) && strlen( (string) $value ) <= 1024;
 	}
 
+	/** Native learning routes can be public while their contents require LMS access. */
+	public static function is_public_type( $type ) {
+		if ( ! is_string( $type ) || ! is_post_type_viewable( $type ) ) { return false; }
+		if ( class_exists( '\GridMaster\Integrations\Addons' ) && ! \GridMaster\Integrations\Addons::type_enabled( $type ) ) { return false; }
+		$object = get_post_type_object( $type );
+		if ( in_array( $object->cap->read_post ?? '', array( 'read_tutor_lesson', 'read_tutor_quiz', 'read_tutor_assignment' ), true ) ) { return false; }
+		if ( ! defined( 'TUTOR_VERSION' ) ) { return true; }
+		$lesson_type = 'lesson';
+		try { if ( function_exists( 'tutor' ) ) { $native = tutor(); if ( is_object( $native ) && is_string( $native->lesson_post_type ) ) { $lesson_type = $native->lesson_post_type; } } }
+		catch ( \Throwable $error ) { return false; }
+		if ( 'read_tutor_course' === ( $object->cap->read_post ?? '' ) || ( class_exists( '\GridMaster\Sources\Tutor_Catalogue' ) && $type === \GridMaster\Sources\Tutor_Catalogue::course_type() ) ) {
+			return class_exists( '\GridMaster\Sources\Tutor_Catalogue' ) && \GridMaster\Sources\Tutor_Catalogue::is_public_catalogue();
+		}
+		return $type !== $lesson_type && ! in_array( $type, array( 'tutor_quiz', 'tutor_assignments', 'topics', 'tutor_enrolled', 'tutor_announcements', 'tutor_zoom_meeting', 'tutor-google-meet' ), true );
+	}
+
+	/** Accept explicit public type lists only; mixed protected sources never widen. */
+	public static function has_public_types( $types ) {
+		$types = is_string( $types ) ? explode( ',', $types ) : $types;
+		if ( ! is_array( $types ) || ! $types ) { return false; }
+		foreach ( $types as $type ) { if ( ! is_string( $type ) || ! self::is_public_type( trim( $type ) ) ) { return false; } }
+		return true;
+	}
+
 	public static function is_public_post( $post_id ) {
 		$post = get_post( $post_id );
-		return $post && 'publish' === $post->post_status && '' === (string) $post->post_password && is_post_type_viewable( $post->post_type );
+		return $post && 'publish' === $post->post_status && '' === (string) $post->post_password && self::is_public_type( $post->post_type ) && ( 'job_listing' !== $post->post_type || ! class_exists( '\GridMaster\Sources\Job_Manager' ) || \GridMaster\Sources\Job_Manager::is_public_catalogue() );
 	}
 
 	/** Raw fields never gain public access from the viewer's editing capabilities. */
 	public static function is_public_meta( $key ) {
-		return is_string( $key ) && '' !== $key && ! is_protected_meta( $key, 'post' );
+		return is_string( $key ) && '' !== $key && 'edd_download_files' !== strtolower( $key ) && ! is_protected_meta( $key, 'post' );
 	}
 
 	/** Normalize jQuery form serialization without changing the signed attributes. */
@@ -135,9 +162,16 @@ class Runtime_Policy {
 		if ( ! hash_equals( hash_hmac( 'sha256', wp_json_encode( self::canonical_attributes( $attributes ) ), wp_salt( 'auth' ) ), (string) $signature ) ) {
 			return self::invalid( 'gridmaster_invalid_context', 403 );
 		}
+		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) {
+			$language = empty( $attributes['_gm_language'] ) ? \GridMaster\Integrations\Language_Context::resolve() : \GridMaster\Integrations\Language_Context::verify( $attributes['_gm_language'] );
+			if ( is_wp_error( $language ) ) { return $language; }
+			if ( $language && empty( $attributes['_gm_language'] ) ) { return self::invalid( 'gridmaster_invalid_context', 403 ); }
+		}
 		if ( ! is_scalar( $page ) || ! is_numeric( $page ) || $page < 1 || $page > 10000 || ! is_scalar( $term_id ) || ! is_array( $tax_input ) || array_diff( array_keys( $tax_input ), array( 'tax_input' ) ) ) {
 			return self::invalid();
 		}
+		if ( ! self::has_public_types( $attributes['post_type'] ?? 'post' ) ) { return self::invalid( 'gridmaster_source_unavailable', 503 ); }
+		if ( class_exists( '\GridMaster\Sources\Job_Manager' ) && \GridMaster\Sources\Job_Manager::includes_jobs( $attributes['post_type'] ?? 'post' ) && ! \GridMaster\Sources\Job_Manager::is_public_catalogue() ) { return self::invalid( 'gridmaster_job_policy_unavailable', 503 ); }
 		$taxonomy = ! empty( $attributes['taxonomy'] ) ? $attributes['taxonomy'] : 'category';
 		$selected = isset( $tax_input['tax_input'] ) ? $tax_input['tax_input'] : array();
 		if ( ! is_array( $selected ) || count( $selected ) > 1 ) {
@@ -153,7 +187,7 @@ class Runtime_Policy {
 				return self::invalid();
 			}
 			foreach ( $terms as $term ) {
-				if ( ! is_scalar( $term ) || ! is_numeric( $term ) || ( '-1' !== (string) $term && ( ! term_exists( (int) $term, $tax ) || ( $allowed && ! in_array( (int) $term, $allowed, true ) ) ) ) ) {
+				if ( ! is_scalar( $term ) || ! is_numeric( $term ) || ( '-1' !== (string) $term && ( ! term_exists( (int) $term, $tax ) || ( $allowed && ! in_array( (int) $term, $allowed, true ) ) || ( class_exists( '\GridMaster\Integrations\Language_Context' ) && ! \GridMaster\Integrations\Language_Context::accepts_term( $term, $tax, $attributes['_gm_language'] ?? null ) ) ) ) ) {
 					return self::invalid();
 				}
 			}
@@ -201,11 +235,16 @@ class Runtime_Policy {
 		if ( isset( $config['query'] ) && ! is_array( $config['query'] ) ) {
 			return self::invalid( 'gridmaster_source_unavailable', 503 );
 		}
+		if ( class_exists( '\GridMaster\Integrations\Language_Config' ) ) {
+			$config = \GridMaster\Integrations\Language_Config::config( $config, $runtime['language'] ?? null );
+			if ( is_wp_error( $config ) ) { return $config; }
+		}
 		if ( class_exists( '\GridMaster\Fields\Published_Fields' ) ) {
 			$config = \GridMaster\Fields\Published_Fields::map_query_config( $config );
 			if ( is_wp_error( $config ) ) { return self::invalid( 'gridmaster_query_provider_unavailable', 503 ); }
 		}
 		$query = isset( $config['query'] ) ? $config['query'] : array();
+		if ( class_exists( '\GridMaster\Integrations\Addons' ) && ! \GridMaster\Integrations\Addons::query_enabled( $query, $runtime ) ) { return self::invalid( 'gridmaster_source_unavailable', 503 ); }
 		foreach ( array( 'tax_query', 'meta_query' ) as $key ) {
 			if ( isset( $query[ $key ] ) && ! is_array( $query[ $key ] ) ) {
 				return self::invalid( 'gridmaster_source_unavailable', 503 );
@@ -217,7 +256,13 @@ class Runtime_Policy {
 		if ( array_key_exists( 'source', $config ) && ! \GridMaster\Sources\Source_Registry::validate_config( $config ) ) {
 			return self::invalid( 'gridmaster_source_unavailable', 503 );
 		}
+		if ( 'wp-job-manager/open-jobs' === ( $config['source']['id'] ?? '' ) && class_exists( '\GridMaster\Sources\Job_Manager' ) && is_wp_error( \GridMaster\Sources\Job_Manager::expiry_policy() ) ) { return self::invalid( 'gridmaster_job_expiry_unavailable', 503 ); }
+		if ( class_exists( '\GridMaster\Sources\Job_Manager' ) && ! \GridMaster\Sources\Job_Manager::validate_query( $config ) ) { return self::invalid( 'gridmaster_query_provider_unavailable', 503 ); }
+		if ( class_exists( '\GridMaster\Sources\Tutor_Catalogue' ) && ! \GridMaster\Sources\Tutor_Catalogue::validate_query( $config ) ) { return self::invalid( 'gridmaster_query_provider_unavailable', 503 ); }
 		$types = isset( $query['post_type'] ) ? $query['post_type'] : 'post';
+		if ( class_exists( '\GridMaster\Sources\Job_Manager' ) && \GridMaster\Sources\Job_Manager::includes_jobs( $types ) && ! \GridMaster\Sources\Job_Manager::is_public_catalogue() ) {
+			return self::invalid( 'gridmaster_job_policy_unavailable', 503 );
+		}
 		if ( ! empty( $query['context_mode'] ) && ! in_array( $query['context_mode'], array( 'default', 'current_archive', 'related_posts' ), true ) ) {
 			return self::invalid( 'gridmaster_source_unavailable', 503 );
 		}
@@ -240,15 +285,10 @@ class Runtime_Policy {
 				}
 			}
 		}
-		$types = is_array( $types ) ? $types : explode( ',', $types );
-		if ( empty( $types ) ) {
+		if ( ! self::has_public_types( $types ) ) {
 			return self::invalid( 'gridmaster_source_unavailable', 503 );
 		}
-		foreach ( $types as $type ) {
-			if ( ! is_string( $type ) || ! is_post_type_viewable( trim( $type ) ) ) {
-				return self::invalid( 'gridmaster_source_unavailable', 503 );
-			}
-		}
+		$types = is_array( $types ) ? $types : explode( ',', $types );
 		$capabilities = (array) apply_filters( 'gridmaster_query_capabilities', array() );
 		if ( isset( $query['product_source'] ) && ! in_array( $query['product_source'], array( 'all', 'on_sale', 'featured', 'best_selling', 'top_rated', 'in_stock', 'wishlist', '' ), true ) ) {
 			return self::invalid( 'gridmaster_source_unavailable', 503 );

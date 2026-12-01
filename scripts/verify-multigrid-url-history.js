@@ -358,4 +358,64 @@ test( 'Drawer boundaries follow native radio groups, positive tabindex order and
 	assert.equal( chosen.dispatch( 'keydown', { key: 'Tab' } ).defaultPrevented, true );
 	assert.equal( b.document.activeElement, earlier );
 } );
+test( 'Each placement preserves its server language on filtering and history without rewriting language URLs', () => {
+	const b = browser( 'https://grid.test/fr/?lang=fr&campaign=spring#results' );
+	const signed = { provider: 'wpml', code: 'fr', _signature: 'server-fixture-integrity', _expires: 2000000000 };
+	const a = b.fixture( 11, { 'data-language': JSON.stringify( signed ) } );
+	const f = b.fixture( 12, { 'data-language': JSON.stringify( { provider: 'polylang', code: 'ar' } ) } );
+	b.init();
+	a.search.value = 'bonjour'; a.search.dispatch( 'input' ); b.flush();
+	assert.deepEqual( b.requests.at( -1 ).payload.language, signed );
+	f.more.dispatch( 'click' );
+	assert.deepEqual( b.requests.at( -1 ).payload.language, { provider: 'polylang', code: 'ar' } );
+	b.history.back();
+	assert.deepEqual( b.requests.at( -1 ).payload.language, { provider: 'polylang', code: 'ar' } );
+	b.history.back();
+	assert.deepEqual( b.requests.at( -1 ).payload.language, signed );
+	assert.equal( new URL( b.location.href ).pathname, '/fr/' );
+	assert.equal( new URL( b.location.href ).searchParams.get( 'lang' ), 'fr' );
+	assert.equal( new URL( b.location.href ).searchParams.get( 'campaign' ), 'spring' );
+	assert.equal( new URL( b.location.href ).hash, '#results' );
+} );
+test( 'Per-placement localized live messages override shared strings without accepting transport settings', () => {
+	const b = browser();
+	const f = b.fixture( 11, { 'data-runtime-messages': JSON.stringify( { showingItemText: 'Un élément : %d.', showingItemsText: 'Éléments : %d.', noResultsText: 'Aucun élément.', restUrl: 'https://attacker.invalid/' } ) } );
+	const sibling = b.fixture( 12 ); b.init();
+	b.window.gridmasterV2 = { restUrl: '/native-rest/', noResultsText: 'No items.' };
+	b.grid( f ).announceResults(); assert.equal( f.status.textContent, 'Aucun élément.' );
+	b.grid( sibling ).announceResults(); assert.equal( sibling.status.textContent, 'No items.' );
+	f.items.append( b.el( 'article', { class: 'gm-grid-item' } ) );
+	b.grid( f ).announceResults(); assert.equal( f.status.textContent, 'Un élément : 1.' );
+	f.items.append( b.el( 'article', { class: 'gm-grid-item' } ) );
+	b.grid( f ).announceResults(); assert.equal( f.status.textContent, 'Éléments : 2.' );
+	f.more.dispatch( 'click' ); assert.ok( b.requests.at( -1 ).url.startsWith( '/native-rest/' ) );
+} );
+test( 'Opt-in public control labels keep virtual field names out of chips and preserve transport identities', () => {
+	const b = browser(); const f = b.fixture( 11 );
+	f.metaSelect.setAttribute( 'data-meta-key', 'gm_wpjm_remote' );
+	f.metaSelect.setAttribute( 'data-gm-meta-label', 'Work location' );
+	f.metaSelect.classList.add( 'gm-meta-select' );
+	b.init(); f.metaSelect.value = 'london'; f.metaSelect.dispatch( 'change' );
+	const chip = f.chips.querySelector( '.gm-active-filter-chip[data-chip-key="gm_wpjm_remote"]' );
+	assert.equal( chip.textContent, 'Work location: london ×' );
+	assert.equal( b.requests.at( -1 ).payload.meta.gm_wpjm_remote, 'london' );
+} );
+test( 'Reset and Clear All work once in either DOM order, including multiple and late reset buttons', () => {
+	for ( const clearFirst of [ true, false ] ) {
+		const b = browser(); const f = b.fixture( 11 ); const sibling = b.fixture( 12 );
+		const clear = b.el( 'button', { class: 'gm-btn-reset gm-clear-all-filters' } );
+		const reset = b.el( 'button', { class: 'gm-btn gm-btn-reset' } );
+		f.filters.append( ...( clearFirst ? [ clear, reset ] : [ reset, clear ] ) ); b.init();
+		b.grid( sibling ).state.search = 'keep';
+		for ( const button of [ reset, clear ] ) {
+			b.grid( f ).state.search = 'selected'; f.search.value = 'selected';
+			const before = b.requests.length; button.dispatch( 'click' );
+			assert.equal( b.requests.length, before + 1, 'Each reset has one request: ' + ( clearFirst ? 'clear-first' : 'reset-first' ) );
+			assert.equal( f.search.value, '' ); assert.equal( b.grid( sibling ).state.search, 'keep' );
+		}
+		const lateReset = b.el( 'button', { class: 'gm-btn-reset' } ); f.filters.append( lateReset );
+		b.grid( f ).state.search = 'late'; const before = b.requests.length;
+		lateReset.dispatch( 'click' ); assert.equal( b.requests.length, before + 1 ); assert.equal( b.grid( f ).state.search, '' );
+	}
+} );
 console.log( `${passed} passed, 0 failed.` );

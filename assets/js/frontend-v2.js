@@ -587,10 +587,16 @@
 				if ( input ) updateMeta( input, false );
 			} );
 
-			// 13. Active Filter Chips Removal & Clear All (.gm-facet-active-filters)
+			// 13. Active filter chips and all reset controls share one scoped handler.
 			this.listen( this.filtersWrap, 'click', ( e ) => {
-				const clearAllBtn = e.target.closest( '.gm-clear-all-filters' );
-				if ( clearAllBtn ) {
+				const instructorRetry = e.target.closest( '.gm-instructor-retry' );
+				if ( instructorRetry && this.filtersWrap.contains( instructorRetry ) ) {
+					e.preventDefault();
+					if ( ! this.isLoading ) { this.cancelPendingFilters(); this.fetchResults( false ); }
+					return;
+				}
+				const clearAllBtn = e.target.closest( '.gm-clear-all-filters, .gm-btn-reset' );
+				if ( clearAllBtn && this.filtersWrap.contains( clearAllBtn ) ) {
 					e.preventDefault();
 					this.resetAllFilters();
 					return;
@@ -675,14 +681,6 @@
 					this.fetchResults( false );
 				}
 			} );
-
-			// 14. Reset Filters button
-			const resetBtn = this.filtersWrap.querySelector( '.gm-btn-reset' );
-			if ( resetBtn ) {
-				this.listen( resetBtn, 'click', () => {
-					this.resetAllFilters();
-				} );
-			}
 
 			// Initial render of active filters bar if present
 			this.updateActiveFiltersBar();
@@ -899,11 +897,12 @@
 				const current = this.state.meta[ metaKey ];
 				const values = Array.isArray( current ) ? current : [ current ];
 				const controls = this.getMetaControls( metaKey );
+				const heading = controls.find( ( input ) => input.getAttribute( 'data-gm-meta-label' ) )?.getAttribute( 'data-gm-meta-label' ) || metaKey;
 				values.filter( ( value ) => value !== '' ).forEach( ( value ) => {
 					const choice = controls.find( ( input ) => input.value === value && [ 'checkbox', 'radio' ].includes( input.type ) );
 					const option = controls.flatMap( ( input ) => Array.from( input.options || [] ) ).find( ( item ) => item.value === value );
 					const label = choice?.closest( 'label' )?.textContent.trim() || option?.textContent.trim() || value;
-					chips.push( { type: 'meta', key: metaKey, val: value, label: `${metaKey}: ${label}` } );
+					chips.push( { type: 'meta', key: metaKey, val: value, label: `${heading}: ${label}` } );
 				} );
 			} );
 
@@ -1053,6 +1052,33 @@
 			this.updateDrawerFilterBadge();
 		}
 
+		updateInstructorOptions( packet ) {
+			if ( ! this.filtersWrap ) return;
+			const valid = packet && Array.isArray( packet.options ) && packet.options.length <= 100 && packet.options.every( ( option ) => option && typeof option.id === 'string' && /^[1-9][0-9]{0,18}$/.test( option.id ) && typeof option.label === 'string' && option.label.length <= 250 && Number.isSafeInteger( option.count ) && option.count > 0 );
+			const unavailable = ! valid || packet.unavailable !== false;
+			const current = this.state.meta.gm_tutor_instructor || '';
+			const value = String( Array.isArray( current ) ? current[ 0 ] || '' : current );
+			this.filtersWrap.querySelectorAll( '[data-gm-facet-type="tutor-instructor"]' ).forEach( ( facet ) => {
+				const select = facet.querySelector( 'select.gm-meta-input' );
+				if ( ! select ) return;
+				const retry = facet.querySelector( '.gm-instructor-retry' );
+				const hadFocus = document.activeElement === select || ( retry && document.activeElement === retry );
+				const options = [ new Option( select.dataset.allLabel || '', '' ) ];
+				if ( ! unavailable ) packet.options.forEach( ( option ) => options.push( new Option( option.label + ' (' + option.count + ')', option.id ) ) );
+				if ( value && ! options.some( ( option ) => option.value === value ) ) options.push( new Option( select.dataset.missingLabel || '', value ) );
+				select.replaceChildren( ...options );
+				select.value = value;
+				select.disabled = unavailable;
+				const status = facet.querySelector( '.gm-instructor-status' );
+				if ( status ) {
+					status.textContent = typeof packet?.message === 'string' && packet.message ? packet.message : ( unavailable ? select.dataset.unavailableLabel || '' : '' );
+					status.hidden = ! status.textContent;
+				}
+				if ( retry ) { retry.hidden = ! unavailable; if ( hadFocus ) ( unavailable ? retry : select ).focus(); }
+			} );
+			this.updateActiveFiltersBar();
+		}
+
 		updateFacetCountAvailability( unavailable, message ) {
 			if ( ! this.filtersWrap ) return;
 			this.filtersWrap.querySelectorAll( '.gm-facet[data-taxonomy]' ).forEach( ( facet ) => {
@@ -1079,7 +1105,7 @@
 			}
 			if ( notice ) {
 				notice.hidden = ! unavailable.length;
-				notice.textContent = unavailable.length ? ( message || window.gridmasterV2?.countsUnavailableText || 'Some filter counts are unavailable. You can still filter results.' ) : '';
+				notice.textContent = unavailable.length ? ( message || this.runtimeStrings().countsUnavailableText || 'Some filter counts are unavailable. You can still filter results.' ) : '';
 			}
 		}
 
@@ -1263,6 +1289,10 @@
 				const value = JSON.parse( this.container.getAttribute( 'data-language' ) || '{}' );
 				if ( value && typeof value.provider === 'string' && typeof value.code === 'string' ) {
 					language = { provider: value.provider, code: value.code };
+					if ( typeof value._signature === 'string' && Number.isInteger( value._expires ) ) {
+						language._signature = value._signature;
+						language._expires = value._expires;
+					}
 				}
 			} catch ( e ) {}
 			let payload = {
@@ -1307,7 +1337,7 @@
 				.then( async ( res ) => {
 					const data = await res.json();
 					if ( ! res.ok || ! data || ! data.html ) {
-						throw new Error( data?.message || window.gridmasterV2?.errorText || 'Could not load posts. Please retry.' );
+						throw new Error( data?.message || this.runtimeStrings().errorText || 'Could not load posts. Please retry.' );
 					}
 					return data;
 				} )
@@ -1359,6 +1389,7 @@
 						this.initVerticalReels();
 						this.layoutMasonry();
 
+						if ( Object.prototype.hasOwnProperty.call( data, 'tutor_instructor_options' ) ) this.updateInstructorOptions( data.tutor_instructor_options );
 						if ( Array.isArray( data.facet_counts_unavailable ) ) {
 							this.updateFacetCountAvailability( data.facet_counts_unavailable, data.facet_count_notice );
 						}
@@ -1388,7 +1419,7 @@
 						message.textContent = err.message;
 						const retry = document.createElement( 'button' );
 						retry.type = 'button';
-						retry.textContent = window.gridmasterV2?.retryText || 'Retry';
+						retry.textContent = this.runtimeStrings().retryText || 'Retry';
 						this.listen( retry, 'click', () => this.fetchResults( append ) );
 						error.append( message, retry );
 						this.container.appendChild( error );
@@ -1397,6 +1428,7 @@
 		}
 
 		setLoadingState( loading, append ) {
+			this.filtersWrap?.querySelectorAll( '.gm-instructor-retry' ).forEach( ( button ) => { button.setAttribute( 'aria-disabled', loading ? 'true' : 'false' ); button.setAttribute( 'aria-busy', loading ? 'true' : 'false' ); } );
 			if ( loading ) {
 				this.container.classList.add( 'gm-loading' );
 				if ( ! append ) {
@@ -1425,11 +1457,22 @@
 			}
 		}
 
+		runtimeStrings() {
+			const strings = { ...( window.gridmasterV2 || {} ) };
+			try {
+				const local = JSON.parse( this.container.getAttribute( 'data-runtime-messages' ) || '{}' );
+				for ( const key of [ 'errorText', 'retryText', 'countsUnavailableText', 'showingItemText', 'showingItemsText', 'noResultsText' ] ) {
+					if ( local && typeof local[ key ] === 'string' && local[ key ].length > 0 && local[ key ].length <= 2048 ) strings[ key ] = local[ key ];
+				}
+			} catch ( e ) {}
+			return strings;
+		}
+
 		announceResults() {
 			const status = this.container.querySelector( '.gm-sr-status' );
 			if ( ! status ) return;
 			const count = this.itemsContainer.querySelectorAll( '.gm-grid-item' ).length;
-			const strings = window.gridmasterV2 || {};
+			const strings = this.runtimeStrings();
 			status.textContent = count > 0
 				? ( count === 1 ? strings.showingItemText || 'Showing %d item.' : strings.showingItemsText || 'Showing %d items.' ).replace( '%d', String( count ) )
 				: strings.noResultsText || 'No posts found matching your filters.';

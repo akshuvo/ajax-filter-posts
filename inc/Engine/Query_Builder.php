@@ -113,6 +113,7 @@ class Query_Builder {
 		}
 		$args = self::build_args( $config, $runtime_params );
 		$args['fields'] = 'ids';
+		if ( ! empty( $args['_gm_language_mapping_failed'] ) || ! empty( $args['_gm_job_policy_failed'] ) || ! empty( $args['_gm_source_failed'] ) || ! empty( $args['_gm_private_meta_failed'] ) || ! empty( $args['_gm_job_runtime_failed'] ) ) { return null; }
 		$args['posts_per_page'] = 1;
 		$args['nopaging'] = true;
 		$args['no_found_rows'] = true;
@@ -150,6 +151,9 @@ class Query_Builder {
 	 * @return array
 	 */
 	public static function build_args( $config = array(), $runtime_params = array() ) {
+		if ( class_exists( '\GridMaster\Integrations\Addons' ) && ! \GridMaster\Integrations\Addons::query_enabled( $config, $runtime_params ) ) {
+			return array( 'post__in' => array( 0 ), 'post_type' => 'post', 'post_status' => 'publish', 'has_password' => false, 'posts_per_page' => 1, 'no_found_rows' => true, '_gm_source_failed' => true );
+		}
 		$defaults = array(
 			'post_type'           => 'post',
 			'posts_per_page'      => 9,
@@ -427,7 +431,13 @@ class Query_Builder {
 		$query_args['suppress_filters'] = false;
 		$query_args['posts_per_page'] = $posts_per_page;
 		unset( $query_args['showposts'], $query_args['posts_per_archive_page'], $query_args['nopaging'] );
-		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) { $query_args = \GridMaster\Integrations\Language_Context::query_args( $query_args, $runtime_params['language'] ?? null ); }
+		if ( class_exists( '\GridMaster\Integrations\Language_Context' ) ) { $query_args = \GridMaster\Integrations\Language_Context::query_args( $query_args, $runtime_params['language'] ?? null, $config ); }
+		if ( class_exists( '\GridMaster\Sources\Job_Manager' ) ) { $query_args = \GridMaster\Sources\Job_Manager::apply_policy( $query_args, $config ); }
+		if ( class_exists( '\GridMaster\Sources\Tutor_Catalogue' ) ) { $query_args = \GridMaster\Sources\Tutor_Catalogue::apply_policy( $query_args, $config ); }
+		if ( class_exists( '\GridMaster\Integrations\Addons' ) && isset( $config['_gm_source']['id'] ) && ! \GridMaster\Integrations\Addons::source_enabled( $config['_gm_source']['id'] ) ) { $query_args['post__in'] = array( 0 ); $query_args['_gm_source_failed'] = true; }
+		if ( isset( $config['_gm_source'] ) && empty( $config['_gm_source']['id'] ) ) { $query_args['post__in'] = array( 0 ); $query_args['_gm_source_failed'] = true; }
+		if ( ! Runtime_Policy::has_public_types( $query_args['post_type'] ) ) { $query_args['post__in'] = array( 0 ); $query_args['_gm_source_failed'] = true; }
+		if ( ! empty( $query_args['_gm_private_meta_failed'] ) || ! empty( $query_args['_gm_job_runtime_failed'] ) ) { $query_args['post__in'] = array( 0 ); }
 		return $query_args;
 	}
 }
